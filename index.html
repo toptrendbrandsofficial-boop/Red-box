@@ -343,20 +343,41 @@ function createSecondGhostFallback(){
 }
 const ghost2=new THREE.Group();ghost2.visible=false;scene.add(ghost2);
 const ghost2Fallback=createSecondGhostFallback();ghost2.add(ghost2Fallback);
-let ghost2Mixer=null,ghost2IdleAction=null,ghost2WalkAction=null,ghost2CurrentAction=null;
+let ghost2Mixer=null,ghost2IdleAction=null,ghost2WalkAction=null,ghost2AttackAction=null,ghost2CurrentAction=null;
+let skeletonReady=false,ghostAttackStarted=false,lastBoneStep=0;
 function setGhostMotion(mode){
   if(!ghost2Mixer)return;
-  const next=mode==='walk'?ghost2WalkAction:ghost2IdleAction;
+  const next=mode==='walk'?ghost2WalkAction:(mode==='attack'?ghost2AttackAction:ghost2IdleAction);
   if(!next)return;
   if(ghost2CurrentAction!==next){
-    next.reset().fadeIn(.22).play();
-    if(ghost2CurrentAction)ghost2CurrentAction.fadeOut(.22);
+    next.reset().fadeIn(.18).play();
+    if(ghost2CurrentAction)ghost2CurrentAction.fadeOut(.18);
     ghost2CurrentAction=next;
   }
 }
+function playSkeletonSound(kind){
+  try{
+    const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return;
+    if(!doorSoundContext)doorSoundContext=new AC();
+    const ctx=doorSoundContext;if(ctx.state==='suspended')ctx.resume();
+    const now=ctx.currentTime;
+    if(kind==='step'){
+      const o=ctx.createOscillator(),g=ctx.createGain();
+      o.type='triangle';o.frequency.setValueAtTime(105,now);o.frequency.exponentialRampToValueAtTime(48,now+.11);
+      g.gain.setValueAtTime(.0001,now);g.gain.exponentialRampToValueAtTime(.10,now+.012);g.gain.exponentialRampToValueAtTime(.0001,now+.14);
+      o.connect(g);g.connect(ctx.destination);o.start(now);o.stop(now+.15);
+    }else{
+      const o=ctx.createOscillator(),g=ctx.createGain(),f=ctx.createBiquadFilter();
+      o.type='sawtooth';o.frequency.setValueAtTime(170,now);o.frequency.exponentialRampToValueAtTime(42,now+.42);
+      f.type='lowpass';f.frequency.setValueAtTime(900,now);f.frequency.exponentialRampToValueAtTime(180,now+.4);
+      g.gain.setValueAtTime(.0001,now);g.gain.exponentialRampToValueAtTime(.22,now+.025);g.gain.exponentialRampToValueAtTime(.0001,now+.46);
+      o.connect(f);f.connect(g);g.connect(ctx.destination);o.start(now);o.stop(now+.47);
+    }
+  }catch(e){}
+}
 if(THREE.GLTFLoader){
   const loader=new THREE.GLTFLoader();
-  loader.load('https://vinish-models.pages.dev/ghosts-and-demons/hooded-spectre.glb',gltf=>{
+  loader.load('./skeleton_warrior_-_animated_low-poly_enemy.glb',gltf=>{
     ghost2.remove(ghost2Fallback);
     const model=gltf.scene;
     model.rotation.set(0,0,0);
@@ -367,16 +388,29 @@ if(THREE.GLTFLoader){
     const scaledBounds=new THREE.Box3().setFromObject(model);
     model.position.y-=scaledBounds.min.y;
     ghost2.add(model);
+    // Preserve the skeleton's original material; add red emissive eyes only.
+    let headBone=null;
+    model.traverse(o=>{if(o.isBone&&/head/i.test(o.name))headBone=o;});
+    if(headBone){
+      const eyeMat=new THREE.MeshBasicMaterial({color:0xff1010});
+      for(const x of [-.105,.105]){
+        const eye=new THREE.Mesh(new THREE.SphereGeometry(.038,12,10),eyeMat);
+        eye.position.set(x,.035,.105);headBone.add(eye);
+        const glow=new THREE.PointLight(0xff0808,.45,1.6);glow.position.copy(eye.position);headBone.add(glow);
+      }
+    }
     if(gltf.animations&&gltf.animations.length){
       ghost2Mixer=new THREE.AnimationMixer(model);
-      const idleClip=gltf.animations.find(c=>/^idle$/i.test(c.name.trim()))||gltf.animations.find(c=>/idle/i.test(c.name));
-      const walkClip=gltf.animations.find(c=>/^walk$/i.test(c.name.trim()))||gltf.animations.find(c=>/walk/i.test(c.name))||gltf.animations.find(c=>/run/i.test(c.name));
+      const findClip=n=>gltf.animations.find(c=>c.name.toLowerCase()===n)||gltf.animations.find(c=>c.name.toLowerCase().includes(n));
+      const idleClip=findClip('idle'),walkClip=findClip('walk'),attackClip=findClip('attack');
       if(idleClip)ghost2IdleAction=ghost2Mixer.clipAction(idleClip);
       if(walkClip)ghost2WalkAction=ghost2Mixer.clipAction(walkClip);
-      if(!ghost2IdleAction&&gltf.animations.length)ghost2IdleAction=ghost2Mixer.clipAction(gltf.animations[0]);
+      if(attackClip){ghost2AttackAction=ghost2Mixer.clipAction(attackClip);ghost2AttackAction.setLoop(THREE.LoopOnce,1);ghost2AttackAction.clampWhenFinished=true;}
+      if(!ghost2IdleAction)ghost2IdleAction=ghost2Mixer.clipAction(gltf.animations[0]);
       setGhostMotion('idle');
     }
-  },undefined,err=>console.warn('Hooded Spectre unavailable; using dark horror fallback.',err));
+    skeletonReady=true;
+  },undefined,err=>console.warn('Skeleton GLB failed; using horror fallback.',err));
 }
 let activeGhost=ghost2;  
   
@@ -579,13 +613,15 @@ function animate(){
       const chaseDir = chaseTarget.clone().sub(activeGhost.position);
       const distance = chaseDir.length();
       if (distance > 0.001) {
-        setGhostMotion('walk');
+        if(distance>2.7){setGhostMotion('walk');ghostAttackStarted=false;}
+        else if(!ghostAttackStarted){setGhostMotion('attack');ghostAttackStarted=true;playSkeletonSound('attack');}
         chaseDir.normalize();
         // Nearly match the player's movement speed (player: 0.12/frame).
         activeGhost.position.addScaledVector(chaseDir, activeGhost===ghost2 ? .112 : .108);
         activeGhost.lookAt(camera.position.x, 1.5, camera.position.z);
       }
-      activeGhost.position.y = Math.sin(ghostPhase * 2) * 0.12;
+      activeGhost.position.y = skeletonReady ? 0 : Math.sin(ghostPhase * 2) * 0.12;
+      if(skeletonReady && distance>2.7 && performance.now()-lastBoneStep>480){playSkeletonSound('step');lastBoneStep=performance.now();}
       if (distance < 1.8) gameOver('👻 Bhoot ne tumhe pakad liya!');
     }
   } else {
