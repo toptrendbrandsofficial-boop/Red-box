@@ -270,6 +270,119 @@ function gameOver(msg) {
   document.getElementById('finalRound').textContent = currentRound;  
   document.getElementById('gameOver').style.display = 'flex';  
 }  
-function startGap() {  
-  gameActive = false;  
-  const overlay = 
+
+function startGap() {
+  gameActive=false;
+  const overlay=document.getElementById('gapOverlay');
+  overlay.style.display='flex';
+  let n=10; document.getElementById('gapCount').textContent=n;
+  if(gapTimer) clearInterval(gapTimer);
+  gapTimer=setInterval(()=>{
+    n--; document.getElementById('gapCount').textContent=n;
+    ghost.position.set(camera.position.x,0,camera.position.z+5);
+    ghost.lookAt(camera.position.x,1.5,camera.position.z);
+    if(n<=0){clearInterval(gapTimer);gapTimer=null;overlay.style.display='none';gameActive=true;startTimer();}
+  },1000);
+}
+function setActiveBox(){
+  boxes.forEach((b,i)=>{b.material=i<currentRound-1?doneMat:i===currentRound-1?activeMat:lockedMat;b.userData.open=i<currentRound-1;});
+  document.getElementById('roundNum').textContent=currentRound;
+}
+function makeOptions(answer){
+  const vals=new Set([String(answer)]), n=Number(answer);
+  while(vals.size<4){
+    let x;
+    if(Number.isFinite(n)){const d=Math.max(1,Math.ceil(Math.abs(n)*.25));x=String(n+(Math.floor(Math.random()*(2*d+1))-d));if(x===String(n))x=String(n+vals.size*d);}
+    else x=String(Math.floor(Math.random()*100)+1);
+    vals.add(x);
+  }
+  return [...vals].sort(()=>Math.random()-.5);
+}
+function openCurrentBox(){
+  if(!gameActive||selectedBox!==null)return;
+  raycaster.setFromCamera(new THREE.Vector2(0,0),camera);
+  const hit=raycaster.intersectObjects(boxes,false).find(h=>h.object.userData.index===currentRound-1);
+  if(!hit){document.getElementById('msg').textContent='Laal box ko saamne karke OPEN dabao.';return;}
+  const target=boxes[currentRound-1];
+  if(camera.position.distanceTo(target.position)>4.5){document.getElementById('msg').textContent='Box ke qareeb jao, phir OPEN dabao.';return;}
+  selectedBox=currentRound;gameActive=false;clearInterval(timerInterval);
+  const q=mathRounds[currentRound-1];
+  document.getElementById('clueText').textContent='BOX '+currentRound+': '+q.clue;
+  document.getElementById('msg').textContent='Sahi jawab chuno!';
+  const area=document.getElementById('options');area.innerHTML='';
+  makeOptions(q.ans).forEach(answer=>{
+    const b=document.createElement('button');b.className='optBtn';b.textContent=answer;
+    b.addEventListener('click',()=>chooseAnswer(answer,b));area.appendChild(b);
+  });
+  document.getElementById('cluePanel').style.display='block';
+}
+function chooseAnswer(answer,btn){
+  if(selectedBox===null)return;
+  if(String(answer).trim()!==String(mathRounds[currentRound-1].ans).trim()){
+    btn.classList.add('wrong');document.getElementById('msg').textContent='Ghalat jawab! Dobara koshish karo.';return;
+  }
+  btn.classList.add('correct');boxes[currentRound-1].material=doneMat;boxes[currentRound-1].userData.open=true;
+  document.getElementById('msg').textContent='Shabash! Agla box unlock ho gaya.';
+  setTimeout(()=>{
+    document.getElementById('cluePanel').style.display='none';selectedBox=null;
+    if(currentRound>=100){gameOver('🏆 Mubarak! Aap ne 100 boxes khol liye!');return;}
+    currentRound++;setActiveBox();startGap();
+  },600);
+}
+function closePanel(){
+  document.getElementById('cluePanel').style.display='none';selectedBox=null;
+  if(!gameActive){gameActive=true;startTimer();}
+}
+function restartGame(){
+  currentRound=1;selectedBox=null;gameActive=true;
+  clearInterval(timerInterval);if(gapTimer)clearInterval(gapTimer);
+  document.getElementById('gameOver').style.display='none';
+  document.getElementById('gapOverlay').style.display='none';
+  document.getElementById('cluePanel').style.display='none';
+  document.getElementById('hintBox').style.display='none';
+  camera.position.set(0,1.7,14);yaw=0;pitch=0;camera.rotation.set(0,0,0);
+  ghost.position.set(0,0,22);setActiveBox();startTimer();
+}
+const raycaster=new THREE.Raycaster(),keys=Object.create(null);
+let joyX=0,joyY=0,joyPointer=null;
+const joystick=document.getElementById('joystick'),stick=document.getElementById('stick');
+function updateStick(e){
+  const r=joystick.getBoundingClientRect(),dx=e.clientX-(r.left+r.width/2),dy=e.clientY-(r.top+r.height/2);
+  const max=r.width*.34,len=Math.hypot(dx,dy),scale=len>max?max/len:1;
+  joyX=dx*scale/max;joyY=dy*scale/max;
+  stick.style.left='calc(50% + '+joyX*max+'px)';stick.style.top='calc(50% + '+joyY*max+'px)';
+}
+joystick.addEventListener('pointerdown',e=>{joyPointer=e.pointerId;joystick.setPointerCapture(e.pointerId);updateStick(e);});
+joystick.addEventListener('pointermove',e=>{if(e.pointerId===joyPointer)updateStick(e);});
+function resetJoy(){joyPointer=null;joyX=joyY=0;stick.style.left='50%';stick.style.top='50%';}
+joystick.addEventListener('pointerup',resetJoy);joystick.addEventListener('pointercancel',resetJoy);
+document.getElementById('interactBtn').addEventListener('click',openCurrentBox);
+document.addEventListener('keydown',e=>{keys[e.key.toLowerCase()]=true;if(['arrowup','arrowdown','arrowleft','arrowright',' '].includes(e.key.toLowerCase()))e.preventDefault();if(e.key.toLowerCase()==='e'||e.key==='Enter')openCurrentBox();});
+document.addEventListener('keyup',e=>{keys[e.key.toLowerCase()]=false;});
+let lookPointer=null,lastX=0,lastY=0;
+renderer.domElement.addEventListener('pointerdown',e=>{if(e.pointerType==='mouse'||e.clientX>window.innerWidth*.32){lookPointer=e.pointerId;lastX=e.clientX;lastY=e.clientY;renderer.domElement.setPointerCapture(e.pointerId);}});
+renderer.domElement.addEventListener('pointermove',e=>{if(e.pointerId!==lookPointer)return;const dx=e.clientX-lastX,dy=e.clientY-lastY;lastX=e.clientX;lastY=e.clientY;yaw-=dx*.004;pitch=Math.max(-.75,Math.min(.75,pitch-dy*.003));});
+renderer.domElement.addEventListener('pointerup',()=>lookPointer=null);
+renderer.domElement.addEventListener('pointercancel',()=>lookPointer=null);
+function animate(){
+  requestAnimationFrame(animate);
+  const forward=new THREE.Vector3(-Math.sin(yaw),0,-Math.cos(yaw)),right=new THREE.Vector3(Math.cos(yaw),0,-Math.sin(yaw));
+  let f=-joyY,side=joyX;
+  if(keys.w||keys.arrowup)f++;if(keys.s||keys.arrowdown)f--;if(keys.d||keys.arrowright)side++;if(keys.a||keys.arrowleft)side--;
+  const move=forward.multiplyScalar(f).add(right.multiplyScalar(side));if(move.lengthSq()>1)move.normalize();
+  if(gameActive&&selectedBox===null){camera.position.addScaledVector(move,.12);camera.position.x=Math.max(-18,Math.min(18,camera.position.x));camera.position.z=Math.max(-18,Math.min(18,camera.position.z));}
+  camera.rotation.order='YXZ';camera.rotation.set(pitch,yaw,0);
+  ghostPhase+=.035;ghost.position.y=Math.sin(ghostPhase)*.18;
+  ghost.userData.leftArm.rotation.z=.4+Math.sin(ghostPhase*1.4)*.12;
+  ghost.userData.rightArm.rotation.z=-.4-Math.sin(ghostPhase*1.4)*.12;
+  ghost.userData.head.rotation.y=Math.sin(ghostPhase*.7)*.15;
+  const arrow=document.getElementById('ghostArrow'),toGhost=ghost.position.clone().sub(camera.position);
+  if(toGhost.length()<18){arrow.style.display='block';const a=Math.atan2(toGhost.x,-toGhost.z)-yaw;arrow.style.left=(innerWidth/2+Math.sin(a)*100)+'px';arrow.style.top=(innerHeight/2-Math.cos(a)*100)+'px';}
+  else arrow.style.display='none';
+  renderer.render(scene,camera);
+}
+window.addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);});
+setActiveBox();startTimer();animate();
+</script>
+</body>
+</html>
