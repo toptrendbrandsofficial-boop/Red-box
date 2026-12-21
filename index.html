@@ -200,42 +200,45 @@ function addWallPainting(x,y,z,kind,side){
 
 const wallGeo = new THREE.BoxGeometry(roomW, roomH, 0.5);  
 const backWall = new THREE.Mesh(wallGeo, wallMat); backWall.position.set(0, roomH/2, -roomD/2); backWall.receiveShadow = true; scene.add(backWall);  
-const frontWall = new THREE.Mesh(wallGeo, wallMat); frontWall.position.set(0, roomH/2, roomD/2); scene.add(frontWall);  
+
 const sideGeo = new THREE.BoxGeometry(0.5, roomH, roomD);
 const leftWall = new THREE.Mesh(sideGeo, wallMat); leftWall.position.set(-roomW/2, roomH/2, 0); scene.add(leftWall);
+const rightWall = new THREE.Mesh(sideGeo, wallMat); rightWall.position.set(roomW/2, roomH/2, 0); scene.add(rightWall);
 addWallPainting(-7,6.4,-19.72,0,0);
 addWallPainting(0,6.4,-19.72,1,0);
 addWallPainting(7,6.4,-19.72,2,0);
 addWallPainting(-19.72,6.4,-8,3,Math.PI/2);
 addWallPainting(-19.72,6.4,1,0,Math.PI/2);
-// Right wall has one real doorway; the room stays enclosed on all four sides.
-const doorWidth=4.4, doorHeight=8, doorCenterZ=0;
-const sideLength=(roomD-doorWidth)/2;
-const rightFront=new THREE.Mesh(new THREE.BoxGeometry(.5,roomH,sideLength),wallMat);
-rightFront.position.set(roomW/2,roomH/2,(doorCenterZ+doorWidth/2+roomD/2)/2);scene.add(rightFront);
-const rightBack=new THREE.Mesh(new THREE.BoxGeometry(.5,roomH,sideLength),wallMat);
-rightBack.position.set(roomW/2,roomH/2,(doorCenterZ-doorWidth/2-roomD/2)/2);scene.add(rightBack);
-const rightTop=new THREE.Mesh(new THREE.BoxGeometry(.5,roomH-doorHeight,doorWidth),wallMat);
-rightTop.position.set(roomW/2,doorHeight+(roomH-doorHeight)/2,doorCenterZ);scene.add(rightTop);
-const doorFrameMat=new THREE.MeshStandardMaterial({color:0x24170f,roughness:.75});
-for(const z of [doorCenterZ-doorWidth/2,doorCenterZ+doorWidth/2]){
-  const post=new THREE.Mesh(new THREE.BoxGeometry(.85,doorHeight,.32),doorFrameMat);
-  post.position.set(roomW/2,doorHeight/2,z);scene.add(post);
+// Main horror entrance is centered in the wall directly behind the player.
+const doorWidth=5.2, doorHeight=8, doorCenterX=0, backDoorZ=roomD/2;
+const frontSegment=(roomW-doorWidth)/2;
+const frontLeft=new THREE.Mesh(new THREE.BoxGeometry(frontSegment,roomH,.5),wallMat);
+frontLeft.position.set(-(doorWidth/2+frontSegment/2),roomH/2,backDoorZ);scene.add(frontLeft);
+const frontRight=new THREE.Mesh(new THREE.BoxGeometry(frontSegment,roomH,.5),wallMat);
+frontRight.position.set(doorWidth/2+frontSegment/2,roomH/2,backDoorZ);scene.add(frontRight);
+const frontTop=new THREE.Mesh(new THREE.BoxGeometry(doorWidth,roomH-doorHeight,.5),wallMat);
+frontTop.position.set(0,doorHeight+(roomH-doorHeight)/2,backDoorZ);scene.add(frontTop);
+const doorFrameMat=new THREE.MeshStandardMaterial({color:0x24130d,roughness:.72,metalness:.18});
+for(const x of [-doorWidth/2,doorWidth/2]){
+  const post=new THREE.Mesh(new THREE.BoxGeometry(.42,doorHeight,.55),doorFrameMat);
+  post.position.set(x,doorHeight/2,backDoorZ);scene.add(post);
 }
-const lintel=new THREE.Mesh(new THREE.BoxGeometry(.85,.38,doorWidth+.3),doorFrameMat);
-lintel.position.set(roomW/2,doorHeight-.12,doorCenterZ);scene.add(lintel);
-const doorPivot=new THREE.Group();doorPivot.position.set(roomW/2,0,doorCenterZ-doorWidth/2);scene.add(doorPivot);
-const doorSlab=new THREE.Mesh(new THREE.BoxGeometry(.28,doorHeight,doorWidth),new THREE.MeshStandardMaterial({color:0x24130d,roughness:.82}));
-doorSlab.position.set(0,doorHeight/2,doorWidth/2);doorPivot.add(doorSlab);
-const doorInset=new THREE.Mesh(new THREE.BoxGeometry(.04,5.8,2.7),new THREE.MeshStandardMaterial({color:0x120b08,roughness:.7}));
-doorInset.position.set(.17,4,doorWidth/2);doorPivot.add(doorInset);
-const knob=new THREE.Mesh(new THREE.SphereGeometry(.13,12,12),new THREE.MeshStandardMaterial({color:0xb88a42,metalness:.8,roughness:.25}));
-knob.position.set(.23,3.8,doorWidth*.78);doorPivot.add(knob);
-
-const redDoorBack=new THREE.Mesh(new THREE.PlaneGeometry(4.05,7.55),new THREE.MeshBasicMaterial({color:0x8f0010,transparent:true,opacity:.58,side:THREE.DoubleSide}));
-redDoorBack.rotation.y=-Math.PI/2;redDoorBack.position.set(20.28,3.8,doorCenterZ);scene.add(redDoorBack);
-const doorwayGlow=new THREE.PointLight(0xff0018,0,17);doorwayGlow.position.set(18.9,3.6,doorCenterZ);scene.add(doorwayGlow);
-let doorOpen=false,doorOpening=false,doorAngle=0,ghostEntering=false,doorSoundContext=null;  
+const lintel=new THREE.Mesh(new THREE.BoxGeometry(doorWidth+.45,.42,.58),doorFrameMat);
+lintel.position.set(0,doorHeight-.12,backDoorZ);scene.add(lintel);
+const doorPivot=new THREE.Group();doorPivot.position.set(-doorWidth/2,0,backDoorZ-.05);scene.add(doorPivot);
+const doorSlab=new THREE.Mesh(new THREE.BoxGeometry(doorWidth,doorHeight,.28),new THREE.MeshStandardMaterial({color:0x21100b,roughness:.84}));
+doorSlab.position.set(doorWidth/2,doorHeight/2,0);doorPivot.add(doorSlab);
+const doorInsetMat=new THREE.MeshStandardMaterial({color:0x100806,roughness:.72});
+for(const x of [doorWidth*.25,doorWidth*.75]){
+  const panel=new THREE.Mesh(new THREE.BoxGeometry(doorWidth*.34,5.7,.045),doorInsetMat);
+  panel.position.set(x,4,-.17);doorPivot.add(panel);
+}
+const knob=new THREE.Mesh(new THREE.SphereGeometry(.14,14,14),new THREE.MeshStandardMaterial({color:0xb88a42,metalness:.82,roughness:.22}));
+knob.position.set(doorWidth*.82,3.8,-.23);doorPivot.add(knob);
+const redDoorBack=new THREE.Mesh(new THREE.PlaneGeometry(doorWidth-.25,doorHeight-.3),new THREE.MeshBasicMaterial({color:0xc00018,transparent:true,opacity:.12,side:THREE.DoubleSide}));
+redDoorBack.position.set(0,doorHeight/2,backDoorZ+.29);scene.add(redDoorBack);
+const doorwayGlow=new THREE.PointLight(0xff0018,0,20);doorwayGlow.position.set(0,3.8,backDoorZ-1.2);scene.add(doorwayGlow);
+let doorOpen=false,doorOpening=false,doorAngle=0,ghostEntering=false,doorSoundContext=null;
 const ceil = new THREE.Mesh(new THREE.PlaneGeometry(roomW, roomD), new THREE.MeshStandardMaterial({ map: ceilTex, roughness:0.95 }));  
 ceil.rotation.x = Math.PI/2; ceil.position.y = roomH; scene.add(ceil);  
   
@@ -406,12 +409,12 @@ function timeUp() {
   document.getElementById('gapOverlay').style.display = 'none';
   activeGhost = currentRound >= 2 ? ghost2 : ghost;
   ghost.visible = activeGhost === ghost;ghost2.visible = activeGhost === ghost2;
-  // The ghost waits outside the closed side door until it swings open.
-  activeGhost.position.set(21.15,0,doorCenterZ);
-  // Turn the camera toward the side doorway so the entrance is clearly visible.
-  yaw=Math.atan2(camera.position.x-21.15,camera.position.z-doorCenterZ);pitch=0;
-  activeGhost.lookAt(18,1.5,doorCenterZ);
-  doorwayGlow.intensity=4.8;
+  // Ghost waits just outside the door directly behind the player.
+  activeGhost.position.set(0,0,23.5);
+  // Turn the player around so the full door opening and ghost entrance are visible.
+  yaw=Math.PI;pitch=0;
+  activeGhost.lookAt(0,1.5,19);
+  doorwayGlow.intensity=6.5;redDoorBack.material.opacity=.72;
   playDoorCreak();
   document.getElementById('ghostArrow').style.display = 'block';
 }  
@@ -488,7 +491,7 @@ function restartGame(){
   document.getElementById('hintBox').style.display='none';
   camera.position.set(0,1.7,14);yaw=0;pitch=0;camera.rotation.set(0,0,0);
   ghost.position.set(0,0,22);ghost.visible=true;ghost2.visible=false;activeGhost=ghost;
-  doorOpen=false;doorOpening=false;doorAngle=0;ghostEntering=false;doorPivot.rotation.y=0;doorwayGlow.intensity=0;redDoorBack.material.opacity=.58;
+  doorOpen=false;doorOpening=false;doorAngle=0;ghostEntering=false;doorPivot.rotation.y=0;doorwayGlow.intensity=0;redDoorBack.material.opacity=.12;
   setActiveBox();startTimer();
 }
 const raycaster=new THREE.Raycaster(),keys=Object.create(null);
@@ -522,14 +525,14 @@ function animate(){
   camera.rotation.order='YXZ';camera.rotation.set(pitch,yaw,0);
   ghostPhase+=.035;
   if(doorOpening){
-    doorAngle=Math.min(1.48,doorAngle+.035);
+    doorAngle=Math.min(1.62,doorAngle+.035);
     doorPivot.rotation.y=doorAngle;
-    if(doorAngle>=1.48){doorOpening=false;doorOpen=true;redDoorBack.material.opacity=.9;}
+    if(doorAngle>=1.62){doorOpening=false;doorOpen=true;redDoorBack.material.opacity=.92;}
   }
   if (ghostChasing) {
     const chaseTarget = new THREE.Vector3(camera.position.x, 0, camera.position.z);
     if(ghostEntering && doorOpen){
-      const entryTarget=new THREE.Vector3(16.8,0,doorCenterZ);
+      const entryTarget=new THREE.Vector3(camera.position.x,0,16.6);
       const toEntry=entryTarget.clone().sub(activeGhost.position),entryDist=toEntry.length();
       if(entryDist>.35){toEntry.normalize();activeGhost.position.addScaledVector(toEntry,.105);activeGhost.lookAt(entryTarget.x,1.5,entryTarget.z);}
       else ghostEntering=false;
