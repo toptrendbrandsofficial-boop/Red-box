@@ -446,7 +446,7 @@ function animate(){
     arrow.style.display='block';
     arrow.style.left=(innerWidth/2+Math.sin(a)*105-30)+'px';
     arrow.style.top=(innerHeight/2-Math.cos(a)*105-30)+'px';
-    arrow.style.transform='rotate('+(-a*180/Math.PI)+'deg)';
+    arrow.style.transform='rotate('+(a*180/Math.PI)+'deg)';
   }else{arrow.style.display='none';}
   renderer.render(scene,camera);
 }
