@@ -356,13 +356,13 @@ function setGhostMotion(mode){
 }
 if(THREE.GLTFLoader){
   const loader=new THREE.GLTFLoader();
-  loader.load('https://models.vinish.dev/ghosts-and-demons/crimson-demon.glb',gltf=>{
+  loader.load('https://vinish-models.pages.dev/ghosts-and-demons/hooded-spectre.glb',gltf=>{
     ghost2.remove(ghost2Fallback);
     const model=gltf.scene;
     model.rotation.set(0,0,0);
     const rawBounds=new THREE.Box3().setFromObject(model),rawSize=rawBounds.getSize(new THREE.Vector3());
     const height=rawSize.y||1;
-    model.scale.setScalar(3.65/height);
+    model.scale.setScalar(3.35/height);
     model.updateMatrixWorld(true);
     const scaledBounds=new THREE.Box3().setFromObject(model);
     model.position.y-=scaledBounds.min.y;
@@ -376,7 +376,7 @@ if(THREE.GLTFLoader){
       if(!ghost2IdleAction&&gltf.animations.length)ghost2IdleAction=ghost2Mixer.clipAction(gltf.animations[0]);
       setGhostMotion('idle');
     }
-  },undefined,err=>console.warn('Crimson Demon GLB failed to load; using fallback.',err));
+  },undefined,err=>console.warn('Hooded Spectre unavailable; using dark horror fallback.',err));
 }
 let activeGhost=ghost2;  
   
