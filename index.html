@@ -317,39 +317,67 @@ scene.add(ghost);
 // A different CC0 rigged ghost for round 2 onward, with a safe fallback.
 function createSecondGhostFallback(){
   const g=new THREE.Group();
-  const robe=new THREE.MeshStandardMaterial({color:0x17263f,roughness:.28,metalness:.25,emissive:0x071a35,emissiveIntensity:.7});
-  const dark=new THREE.MeshStandardMaterial({color:0x05070d,roughness:.45});
-  const eye=new THREE.MeshBasicMaterial({color:0x39e8ff});
-  const hood=new THREE.Mesh(new THREE.SphereGeometry(.72,24,20),robe);hood.position.y=2.65;hood.scale.set(.9,1.15,.85);g.add(hood);
-  const face=new THREE.Mesh(new THREE.SphereGeometry(.52,20,16),dark);face.position.set(0,2.58,.34);face.scale.set(1,1.1,.45);g.add(face);
-  for(const x of [-.2,.2]){const e=new THREE.Mesh(new THREE.SphereGeometry(.105,12,12),eye);e.position.set(x,2.68,.56);g.add(e);}
-  const cloak=new THREE.Mesh(new THREE.ConeGeometry(.9,2.7,12,3),robe);cloak.position.y=1.05;cloak.rotation.x=Math.PI;g.add(cloak);
-  const armGeo=new THREE.CylinderGeometry(.08,.14,1.8,8);
-  for(const side of [-1,1]){const a=new THREE.Mesh(armGeo,robe);a.position.set(side*.78,1.8,0);a.rotation.z=side*-.55;g.add(a);}
-  const glow=new THREE.PointLight(0x168cff,2.2,16);glow.position.y=2.2;g.add(glow);
+  const robe=new THREE.MeshStandardMaterial({color:0x090b12,roughness:.92,metalness:.08,emissive:0x100018,emissiveIntensity:.45});
+  const shadow=new THREE.MeshStandardMaterial({color:0x010105,roughness:.65});
+  const eye=new THREE.MeshBasicMaterial({color:0xff1744});
+  const hood=new THREE.Mesh(new THREE.SphereGeometry(.7,28,22),robe);hood.position.y=2.85;hood.scale.set(.88,1.22,.82);g.add(hood);
+  const face=new THREE.Mesh(new THREE.SphereGeometry(.49,24,18),shadow);face.position.set(0,2.76,.34);face.scale.set(1.08,1.18,.42);g.add(face);
+  for(const x of [-.2,.2]){
+    const e=new THREE.Mesh(new THREE.SphereGeometry(.085,14,12),eye);e.position.set(x,2.86,.55);g.add(e);
+    const halo=new THREE.PointLight(0xff1744,.45,2);halo.position.copy(e.position);g.add(halo);
+  }
+  const veil=new THREE.Mesh(new THREE.ConeGeometry(.92,3.0,16,4),robe);veil.position.y=1.25;veil.rotation.x=Math.PI;g.add(veil);
+  const ragMat=new THREE.MeshStandardMaterial({color:0x17111d,roughness:1});
+  for(let i=0;i<5;i++){
+    const rag=new THREE.Mesh(new THREE.ConeGeometry(.16,.95,5),ragMat);
+    rag.position.set((i-2)*.31,.42,Math.sin(i*1.4)*.18);rag.rotation.z=(i-2)*.12;rag.rotation.x=Math.PI;g.add(rag);
+  }
+  const armGeo=new THREE.CylinderGeometry(.09,.055,1.35,8);
+  for(const side of [-1,1]){
+    const a=new THREE.Mesh(armGeo,robe);a.position.set(side*.66,1.95,.08);a.rotation.z=side*-.42;g.add(a);
+    const hand=new THREE.Mesh(new THREE.SphereGeometry(.13,10,8),shadow);hand.position.set(side*.9,1.28,.12);g.add(hand);
+  }
+  const glow=new THREE.PointLight(0x5d102e,1.1,12);glow.position.y=2.2;g.add(glow);
   return g;
 }
 const ghost2=new THREE.Group();ghost2.visible=false;scene.add(ghost2);
 const ghost2Fallback=createSecondGhostFallback();ghost2.add(ghost2Fallback);
-let ghost2Mixer=null;
+let ghost2Mixer=null,ghost2IdleAction=null,ghost2WalkAction=null,ghost2CurrentAction=null;
+function setGhostMotion(mode){
+  if(!ghost2Mixer)return;
+  const next=mode==='walk'?ghost2WalkAction:ghost2IdleAction;
+  if(!next)return;
+  if(ghost2CurrentAction!==next){
+    next.reset().fadeIn(.22).play();
+    if(ghost2CurrentAction)ghost2CurrentAction.fadeOut(.22);
+    ghost2CurrentAction=next;
+  }
+}
 if(THREE.GLTFLoader){
   const loader=new THREE.GLTFLoader();
-  loader.load('https://models.codelove.in/library/ghosts/quaternius-ghost.glb',gltf=>{
+  loader.load('https://vinish-models.pages.dev/ghosts-and-demons/hooded-spectre.glb',gltf=>{
     ghost2.remove(ghost2Fallback);
     const model=gltf.scene;
-    const bounds=new THREE.Box3().setFromObject(model),size=bounds.getSize(new THREE.Vector3());
-    const maxDim=Math.max(size.x,size.y,size.z)||1;
-    model.scale.setScalar(3.2/maxDim);
-    const scaledBounds=new THREE.Box3().setFromObject(model);model.position.y-=scaledBounds.min.y;
+    model.rotation.set(0,0,0);
+    const rawBounds=new THREE.Box3().setFromObject(model),rawSize=rawBounds.getSize(new THREE.Vector3());
+    const height=rawSize.y||1;
+    model.scale.setScalar(3.35/height);
+    model.updateMatrixWorld(true);
+    const scaledBounds=new THREE.Box3().setFromObject(model);
+    model.position.y-=scaledBounds.min.y;
     ghost2.add(model);
     if(gltf.animations&&gltf.animations.length){
       ghost2Mixer=new THREE.AnimationMixer(model);
-      const clip=gltf.animations.find(c=>/idle|walk|run/i.test(c.name))||gltf.animations[0];
-      ghost2Mixer.clipAction(clip).play();
+      const idleClip=gltf.animations.find(c=>/^idle$/i.test(c.name))||gltf.animations.find(c=>/idle/i.test(c.name));
+      const walkClip=gltf.animations.find(c=>/^walk$/i.test(c.name))||gltf.animations.find(c=>/walk|run/i.test(c.name));
+      if(idleClip)ghost2IdleAction=ghost2Mixer.clipAction(idleClip);
+      if(walkClip)ghost2WalkAction=ghost2Mixer.clipAction(walkClip);
+      if(!ghost2IdleAction&&gltf.animations.length)ghost2IdleAction=ghost2Mixer.clipAction(gltf.animations[0]);
+      setGhostMotion('idle');
     }
-  },undefined,err=>console.warn('Second ghost model unavailable; using fallback.',err));
+  },undefined,err=>console.warn('Hooded Spectre unavailable; using dark horror fallback.',err));
 }
-let activeGhost=ghost;  
+let activeGhost=ghost2;  
   
 const mathRounds = Array.from({length:100},(_,i)=>{
   const n=i+1,style=i%5;
@@ -416,8 +444,8 @@ function timeUp() {
   clearInterval(timerInterval);
   document.getElementById('hintBox').style.display = 'none';
   document.getElementById('gapOverlay').style.display = 'none';
-  activeGhost = currentRound >= 2 ? ghost2 : ghost;
-  ghost.visible = activeGhost === ghost;ghost2.visible = activeGhost === ghost2;
+  activeGhost = ghost2;
+  ghost.visible = false;ghost2.visible = true;setGhostMotion('idle');
   // Ghost waits just outside the door directly behind the player.
   activeGhost.position.set(0,0,23.5);
   // Turn the player around so the full door opening and ghost entrance are visible.
@@ -437,6 +465,7 @@ function gameOver(msg) {
 
 function startGap() {
   ghostChasing = false;
+  setGhostMotion('idle');
   gameActive=false;
   const overlay=document.getElementById('gapOverlay');
   overlay.style.display='flex';
@@ -499,7 +528,7 @@ function restartGame(){
   document.getElementById('cluePanel').style.display='none';
   document.getElementById('hintBox').style.display='none';
   camera.position.set(0,1.7,14);yaw=0;pitch=0;camera.rotation.set(0,0,0);
-  ghost.position.set(0,0,22);ghost.visible=true;ghost2.visible=false;activeGhost=ghost;
+  ghost.position.set(0,0,22);ghost.visible=false;ghost2.visible=true;activeGhost=ghost2;setGhostMotion('idle');
   doorOpen=false;doorOpening=false;doorAngle=0;ghostEntering=false;doorPivot.rotation.y=0;doorwayGlow.intensity=0;redDoorBack.material.opacity=.12;
   setActiveBox();startTimer();
 }
@@ -543,12 +572,13 @@ function animate(){
     if(ghostEntering && doorOpen){
       const entryTarget=new THREE.Vector3(camera.position.x,0,16.6);
       const toEntry=entryTarget.clone().sub(activeGhost.position),entryDist=toEntry.length();
-      if(entryDist>.35){toEntry.normalize();activeGhost.position.addScaledVector(toEntry,.105);activeGhost.lookAt(entryTarget.x,1.5,entryTarget.z);}
+      if(entryDist>.35){setGhostMotion('walk');toEntry.normalize();activeGhost.position.addScaledVector(toEntry,.105);activeGhost.lookAt(entryTarget.x,1.5,entryTarget.z);}
       else ghostEntering=false;
     }else if(!ghostEntering){
       const chaseDir = chaseTarget.clone().sub(activeGhost.position);
       const distance = chaseDir.length();
       if (distance > 0.001) {
+        setGhostMotion('walk');
         chaseDir.normalize();
         // Nearly match the player's movement speed (player: 0.12/frame).
         activeGhost.position.addScaledVector(chaseDir, activeGhost===ghost2 ? .112 : .108);
