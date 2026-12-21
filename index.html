@@ -60,7 +60,8 @@
   <p id="gameOverMsg">Bhoot ne tumhe pakad liya!</p>  
   <p>Round: <span id="finalRound">1</span></p>  
   <button onclick="restartGame()">Dobara Khelo</button>  
-</div>  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>  <script>  
+</div>  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>  <script>  
 const scene = new THREE.Scene();  
 scene.background = new THREE.Color(0x050505);  
 scene.fog = new THREE.Fog(0x050505, 6, 35);  
@@ -221,9 +222,46 @@ function createGhost() {
   g.userData = { body, head, leftArm, rightArm, tail, leftClaw, rightClaw };  
   return g;  
 }  
-const ghost = createGhost();  
-ghost.position.set(0, 0, 22);  
-scene.add(ghost);  
+const ghost = createGhost();
+ghost.position.set(0, 0, 22);
+scene.add(ghost);
+
+// A different CC0 rigged ghost for round 2 onward, with a safe fallback.
+function createSecondGhostFallback(){
+  const g=new THREE.Group();
+  const robe=new THREE.MeshStandardMaterial({color:0x17263f,roughness:.28,metalness:.25,emissive:0x071a35,emissiveIntensity:.7});
+  const dark=new THREE.MeshStandardMaterial({color:0x05070d,roughness:.45});
+  const eye=new THREE.MeshBasicMaterial({color:0x39e8ff});
+  const hood=new THREE.Mesh(new THREE.SphereGeometry(.72,24,20),robe);hood.position.y=2.65;hood.scale.set(.9,1.15,.85);g.add(hood);
+  const face=new THREE.Mesh(new THREE.SphereGeometry(.52,20,16),dark);face.position.set(0,2.58,.34);face.scale.set(1,1.1,.45);g.add(face);
+  for(const x of [-.2,.2]){const e=new THREE.Mesh(new THREE.SphereGeometry(.105,12,12),eye);e.position.set(x,2.68,.56);g.add(e);}
+  const cloak=new THREE.Mesh(new THREE.ConeGeometry(.9,2.7,12,3),robe);cloak.position.y=1.05;cloak.rotation.x=Math.PI;g.add(cloak);
+  const armGeo=new THREE.CylinderGeometry(.08,.14,1.8,8);
+  for(const side of [-1,1]){const a=new THREE.Mesh(armGeo,robe);a.position.set(side*.78,1.8,0);a.rotation.z=side*-.55;g.add(a);}
+  const glow=new THREE.PointLight(0x168cff,2.2,16);glow.position.y=2.2;g.add(glow);
+  return g;
+}
+const ghost2=new THREE.Group();ghost2.visible=false;scene.add(ghost2);
+const ghost2Fallback=createSecondGhostFallback();ghost2.add(ghost2Fallback);
+let ghost2Mixer=null;
+if(THREE.GLTFLoader){
+  const loader=new THREE.GLTFLoader();
+  loader.load('https://models.codelove.in/library/ghosts/quaternius-ghost.glb',gltf=>{
+    ghost2.remove(ghost2Fallback);
+    const model=gltf.scene;
+    const bounds=new THREE.Box3().setFromObject(model),size=bounds.getSize(new THREE.Vector3());
+    const maxDim=Math.max(size.x,size.y,size.z)||1;
+    model.scale.setScalar(3.2/maxDim);
+    const scaledBounds=new THREE.Box3().setFromObject(model);model.position.y-=scaledBounds.min.y;
+    ghost2.add(model);
+    if(gltf.animations&&gltf.animations.length){
+      ghost2Mixer=new THREE.AnimationMixer(model);
+      const clip=gltf.animations.find(c=>/idle|walk|run/i.test(c.name))||gltf.animations[0];
+      ghost2Mixer.clipAction(clip).play();
+    }
+  },undefined,err=>console.warn('Second ghost model unavailable; using fallback.',err));
+}
+let activeGhost=ghost;  
   
 const mathRounds = Array.from({length:100},(_,i)=>{
   const n=i+1,style=i%5;
@@ -268,11 +306,14 @@ function timeUp() {
   clearInterval(timerInterval);
   document.getElementById('hintBox').style.display = 'none';
   document.getElementById('gapOverlay').style.display = 'none';
-  // Ghost appears in front of the player and begins chasing.
+  // Keep the original ghost in round 1; introduce the new ghost from round 2.
+  activeGhost = currentRound >= 2 ? ghost2 : ghost;
+  ghost.visible = activeGhost === ghost;
+  ghost2.visible = activeGhost === ghost2;
   const forward = new THREE.Vector3(-Math.sin(yaw), 0, -Math.cos(yaw));
-  ghost.position.copy(camera.position).addScaledVector(forward, 14);
-  ghost.position.y = 0;
-  ghost.lookAt(camera.position.x, 1.5, camera.position.z);
+  activeGhost.position.copy(camera.position).addScaledVector(forward, 14);
+  activeGhost.position.y = 0;
+  activeGhost.lookAt(camera.position.x, 1.5, camera.position.z);
   document.getElementById('ghostArrow').style.display = 'block';
 }  
 function gameOver(msg) {  
@@ -292,8 +333,8 @@ function startGap() {
   if(gapTimer) clearInterval(gapTimer);
   gapTimer=setInterval(()=>{
     n--; document.getElementById('gapCount').textContent=n;
-    ghost.position.set(camera.position.x,0,camera.position.z+5);
-    ghost.lookAt(camera.position.x,1.5,camera.position.z);
+    activeGhost.position.set(camera.position.x,0,camera.position.z+5);
+    activeGhost.lookAt(camera.position.x,1.5,camera.position.z);
     if(n<=0){clearInterval(gapTimer);gapTimer=null;overlay.style.display='none';gameActive=true;startTimer();}
   },1000);
 }
@@ -347,7 +388,7 @@ function restartGame(){
   document.getElementById('cluePanel').style.display='none';
   document.getElementById('hintBox').style.display='none';
   camera.position.set(0,1.7,14);yaw=0;pitch=0;camera.rotation.set(0,0,0);
-  ghost.position.set(0,0,22);setActiveBox();startTimer();
+  ghost.position.set(0,0,22);ghost.visible=true;ghost2.visible=false;activeGhost=ghost;setActiveBox();startTimer();
 }
 const raycaster=new THREE.Raycaster(),keys=Object.create(null);
 let joyX=0,joyY=0,joyPointer=null;
@@ -381,14 +422,14 @@ function animate(){
   ghostPhase+=.035;
   if (ghostChasing) {
     const chaseTarget = new THREE.Vector3(camera.position.x, 0, camera.position.z);
-    const chaseDir = chaseTarget.clone().sub(ghost.position);
+    const chaseDir = chaseTarget.clone().sub(activeGhost.position);
     const distance = chaseDir.length();
     if (distance > 0.001) {
       chaseDir.normalize();
-      ghost.position.addScaledVector(chaseDir, 0.045);
-      ghost.lookAt(camera.position.x, 1.5, camera.position.z);
+      activeGhost.position.addScaledVector(chaseDir, activeGhost===ghost2 ? 0.052 : 0.045);
+      activeGhost.lookAt(camera.position.x, 1.5, camera.position.z);
     }
-    ghost.position.y = Math.sin(ghostPhase * 2) * 0.12;
+    activeGhost.position.y = Math.sin(ghostPhase * 2) * 0.12;
     if (distance < 1.8) gameOver('👻 Bhoot ne tumhe pakad liya!');
   } else {
     ghost.position.y=Math.sin(ghostPhase)*.18;
@@ -396,9 +437,17 @@ function animate(){
   ghost.userData.leftArm.rotation.z=.4+Math.sin(ghostPhase*1.4)*.12;
   ghost.userData.rightArm.rotation.z=-.4-Math.sin(ghostPhase*1.4)*.12;
   ghost.userData.head.rotation.y=Math.sin(ghostPhase*.7)*.15;
-  const arrow=document.getElementById('ghostArrow'),toGhost=ghost.position.clone().sub(camera.position);
-  if(toGhost.length()<18){arrow.style.display='block';const a=Math.atan2(toGhost.x,-toGhost.z)-yaw;arrow.style.left=(innerWidth/2+Math.sin(a)*100)+'px';arrow.style.top=(innerHeight/2-Math.cos(a)*100)+'px';}
-  else arrow.style.display='none';
+  if(ghost2Mixer)ghost2Mixer.update(.016);
+  const arrow=document.getElementById('ghostArrow');
+  // Show the directional arrow only while the active ghost is chasing.
+  if(ghostChasing && activeGhost){
+    const toGhost=activeGhost.position.clone().sub(camera.position);
+    const a=Math.atan2(toGhost.x,-toGhost.z)-yaw;
+    arrow.style.display='block';
+    arrow.style.left=(innerWidth/2+Math.sin(a)*105-30)+'px';
+    arrow.style.top=(innerHeight/2-Math.cos(a)*105-30)+'px';
+    arrow.style.transform='rotate('+(-a*180/Math.PI)+'deg)';
+  }else{arrow.style.display='none';}
   renderer.render(scene,camera);
 }
 window.addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);});
