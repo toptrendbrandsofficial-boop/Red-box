@@ -344,14 +344,14 @@ function createSecondGhostFallback(){
 const ghost2=new THREE.Group();ghost2.visible=false;scene.add(ghost2);
 const ghost2Fallback=createSecondGhostFallback();ghost2.add(ghost2Fallback);
 let ghost2Mixer=null,ghost2IdleAction=null,ghost2WalkAction=null,ghost2AttackAction=null,ghost2CurrentAction=null;
-let skeletonReady=false,ghostAttackStarted=false,lastBoneStep=0;
+let skeletonReady=false,ghostAttackStarted=false,lastBoneStep=0,lastSwordSound=0,skeletonModel=null,skeletonBaseY=0;
 function setGhostMotion(mode){
   if(!ghost2Mixer)return;
   const next=mode==='walk'?ghost2WalkAction:(mode==='attack'?ghost2AttackAction:ghost2IdleAction);
   if(!next)return;
   if(ghost2CurrentAction!==next){
-    next.reset().fadeIn(.18).play();
-    if(ghost2CurrentAction)ghost2CurrentAction.fadeOut(.18);
+    if(ghost2CurrentAction)ghost2CurrentAction.fadeOut(.12);
+    next.reset().fadeIn(.12).play();
     ghost2CurrentAction=next;
   }
 }
@@ -380,6 +380,7 @@ if(THREE.GLTFLoader){
   loader.load('./skeleton_warrior_-_animated_low-poly_enemy.glb',gltf=>{
     ghost2.remove(ghost2Fallback);
     const model=gltf.scene;
+    skeletonModel=model;
     model.rotation.set(0,0,0);
     const rawBounds=new THREE.Box3().setFromObject(model),rawSize=rawBounds.getSize(new THREE.Vector3());
     const height=rawSize.y||1;
@@ -387,6 +388,7 @@ if(THREE.GLTFLoader){
     model.updateMatrixWorld(true);
     const scaledBounds=new THREE.Box3().setFromObject(model);
     model.position.y-=scaledBounds.min.y;
+    skeletonBaseY=model.position.y;
     ghost2.add(model);
     // Preserve the skeleton's original material; add red emissive eyes only.
     let headBone=null;
@@ -405,7 +407,7 @@ if(THREE.GLTFLoader){
       const idleClip=findClip('idle'),walkClip=findClip('walk'),attackClip=findClip('attack');
       if(idleClip)ghost2IdleAction=ghost2Mixer.clipAction(idleClip);
       if(walkClip)ghost2WalkAction=ghost2Mixer.clipAction(walkClip);
-      if(attackClip){ghost2AttackAction=ghost2Mixer.clipAction(attackClip);ghost2AttackAction.setLoop(THREE.LoopOnce,1);ghost2AttackAction.clampWhenFinished=true;}
+      if(attackClip){ghost2AttackAction=ghost2Mixer.clipAction(attackClip);ghost2AttackAction.setLoop(THREE.LoopRepeat,Infinity);ghost2AttackAction.clampWhenFinished=false;}
       if(!ghost2IdleAction)ghost2IdleAction=ghost2Mixer.clipAction(gltf.animations[0]);
       setGhostMotion('idle');
     }
@@ -473,6 +475,16 @@ function playDoorCreak(){
     const thump=ctx.createOscillator(),tg=ctx.createGain();thump.type='triangle';thump.frequency.setValueAtTime(70,now+1.35);tg.gain.setValueAtTime(.0001,now+1.35);tg.gain.exponentialRampToValueAtTime(.16,now+1.39);tg.gain.exponentialRampToValueAtTime(.0001,now+1.62);thump.connect(tg);tg.connect(ctx.destination);thump.start(now+1.35);thump.stop(now+1.65);
   }catch(e){console.warn('Door sound unavailable',e);}
 }
+function resetSkeletonAtDoor(){
+  ghost2.position.set(0,0,23.5);
+  ghost2.rotation.set(0,0,0);
+  ghost2.scale.set(1,1,1);
+  ghostAttackStarted=false;lastBoneStep=0;lastSwordSound=0;
+  if(ghost2Mixer)ghost2Mixer.stopAllAction();
+  ghost2CurrentAction=null;
+  if(skeletonModel){skeletonModel.position.y=skeletonBaseY;skeletonModel.rotation.set(0,0,0);}
+  setGhostMotion('idle');
+}
 function timeUp() {
   if (ghostChasing) return;
   gameActive = false;ghostChasing = true;ghostEntering=true;doorOpening=true;doorOpen=false;doorAngle=0;doorPivot.rotation.y=0;
@@ -482,7 +494,7 @@ function timeUp() {
   activeGhost = ghost2;
   ghost.visible = false;ghost2.visible = true;setGhostMotion('idle');
   // Ghost waits just outside the door directly behind the player.
-  activeGhost.position.set(0,0,23.5);
+  resetSkeletonAtDoor();
   // Turn the player around so the full door opening and ghost entrance are visible.
   yaw=Math.PI;pitch=0;
   activeGhost.lookAt(0,1.5,19);
@@ -556,14 +568,14 @@ function closePanel(){
   if(!gameActive){gameActive=true;startTimer();}
 }
 function restartGame(){
-  currentRound=1;selectedBox=null;gameActive=true;ghostChasing=false;
+  currentRound=1;selectedBox=null;gameActive=true;ghostChasing=false;ghostEntering=false;
   clearInterval(timerInterval);if(gapTimer)clearInterval(gapTimer);
   document.getElementById('gameOver').style.display='none';
   document.getElementById('gapOverlay').style.display='none';
   document.getElementById('cluePanel').style.display='none';
   document.getElementById('hintBox').style.display='none';
   camera.position.set(0,1.7,14);yaw=0;pitch=0;camera.rotation.set(0,0,0);
-  ghost.position.set(0,0,22);ghost.visible=false;ghost2.visible=true;activeGhost=ghost2;setGhostMotion('idle');
+  ghost.position.set(0,0,22);ghost.visible=false;ghost2.visible=true;activeGhost=ghost2;resetSkeletonAtDoor();
   doorOpen=false;doorOpening=false;doorAngle=0;ghostEntering=false;doorPivot.rotation.y=0;doorwayGlow.intensity=0;redDoorBack.material.opacity=.12;
   setActiveBox();startTimer();
 }
@@ -613,16 +625,23 @@ function animate(){
       const chaseDir = chaseTarget.clone().sub(activeGhost.position);
       const distance = chaseDir.length();
       if (distance > 0.001) {
-        if(distance>2.7){setGhostMotion('walk');ghostAttackStarted=false;}
-        else if(!ghostAttackStarted){setGhostMotion('attack');ghostAttackStarted=true;playSkeletonSound('attack');}
-        chaseDir.normalize();
-        // Nearly match the player's movement speed (player: 0.12/frame).
-        activeGhost.position.addScaledVector(chaseDir, activeGhost===ghost2 ? .112 : .108);
+        // Walk toward the player, then hold a sword-fighting gap instead of
+        // walking through the player or collapsing into them.
+        if(distance>3.15){
+          setGhostMotion('walk');ghostAttackStarted=false;
+          chaseDir.normalize();
+          activeGhost.position.addScaledVector(chaseDir, activeGhost===ghost2 ? .085 : .08);
+          if(skeletonReady && performance.now()-lastBoneStep>480){playSkeletonSound('step');lastBoneStep=performance.now();}
+        }else{
+          setGhostMotion('attack');
+          ghostAttackStarted=true;
+          if(performance.now()-lastSwordSound>1250){playSkeletonSound('attack');lastSwordSound=performance.now();}
+        }
         activeGhost.lookAt(camera.position.x, 1.5, camera.position.z);
       }
       activeGhost.position.y = skeletonReady ? 0 : Math.sin(ghostPhase * 2) * 0.12;
-      if(skeletonReady && distance>2.7 && performance.now()-lastBoneStep>480){playSkeletonSound('step');lastBoneStep=performance.now();}
-      if (distance < 1.8) gameOver('👻 Bhoot ne tumhe pakad liya!');
+      // Only end the game if the player actually lets the enemy reach them.
+      if (distance < 1.35) gameOver('👻 Bhoot ne tumhe pakad liya!');
     }
   } else {
     ghost.position.y=Math.sin(ghostPhase)*.18;
@@ -630,7 +649,12 @@ function animate(){
   ghost.userData.leftArm.rotation.z=.4+Math.sin(ghostPhase*1.4)*.12;
   ghost.userData.rightArm.rotation.z=-.4-Math.sin(ghostPhase*1.4)*.12;
   ghost.userData.head.rotation.y=Math.sin(ghostPhase*.7)*.15;
-  if(ghost2Mixer)ghost2Mixer.update(.016);
+  if(ghost2Mixer){
+    ghost2Mixer.update(.016);
+    // Keep the animated GLB root upright and grounded; some imported clips
+    // contain root drift that otherwise makes the skeleton tip/fall over.
+    if(skeletonModel){skeletonModel.position.y=skeletonBaseY;skeletonModel.rotation.x=0;skeletonModel.rotation.z=0;}
+  }
   const arrow=document.getElementById('ghostArrow');
   // Show the directional arrow only while the active ghost is chasing.
   if(ghostChasing && activeGhost){
