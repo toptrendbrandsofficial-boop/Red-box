@@ -355,21 +355,21 @@ function setGhostMotion(mode){
 }
 if(THREE.GLTFLoader){
   const loader=new THREE.GLTFLoader();
-  loader.load('https://vinish-models.pages.dev/ghosts-and-demons/hooded-spectre.glb',gltf=>{
+  loader.load('https://vinish-models.pages.dev/ghosts-and-demons/shadow-demon.glb',gltf=>{
     ghost2.remove(ghost2Fallback);
     const model=gltf.scene;
     model.rotation.set(0,0,0);
     const rawBounds=new THREE.Box3().setFromObject(model),rawSize=rawBounds.getSize(new THREE.Vector3());
     const height=rawSize.y||1;
-    model.scale.setScalar(3.35/height);
+    model.scale.setScalar(3.65/height);
     model.updateMatrixWorld(true);
     const scaledBounds=new THREE.Box3().setFromObject(model);
     model.position.y-=scaledBounds.min.y;
     ghost2.add(model);
     if(gltf.animations&&gltf.animations.length){
       ghost2Mixer=new THREE.AnimationMixer(model);
-      const idleClip=gltf.animations.find(c=>/^idle$/i.test(c.name))||gltf.animations.find(c=>/idle/i.test(c.name));
-      const walkClip=gltf.animations.find(c=>/^walk$/i.test(c.name))||gltf.animations.find(c=>/walk|run/i.test(c.name));
+      const idleClip=gltf.animations.find(c=>/^idle$/i.test(c.name.trim()))||gltf.animations.find(c=>/idle/i.test(c.name));
+      const walkClip=gltf.animations.find(c=>/^walk$/i.test(c.name.trim()))||gltf.animations.find(c=>/walk/i.test(c.name))||gltf.animations.find(c=>/run/i.test(c.name));
       if(idleClip)ghost2IdleAction=ghost2Mixer.clipAction(idleClip);
       if(walkClip)ghost2WalkAction=ghost2Mixer.clipAction(walkClip);
       if(!ghost2IdleAction&&gltf.animations.length)ghost2IdleAction=ghost2Mixer.clipAction(gltf.animations[0]);
