@@ -1,0 +1,275 @@
+<!DOCTYPE html>  <html lang="en">  
+<head>  
+<meta charset="UTF-8">  
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">  
+<title>100 Red Boxes — Fixed</title>  
+<style>  
+  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }  
+  body { margin:0; overflow:hidden; font-family:Arial; background:#000; touch-action:none; }  
+  #hud { position:fixed; top:8px; left:8px; color:#fff; background:rgba(0,0,0,0.6); padding:8px 12px; border-radius:8px; font-size:13px; z-index:10; }  
+  #timer { position:fixed; top:8px; right:8px; color:#fff; background:rgba(0,0,0,0.7); padding:8px 14px; border-radius:8px; font-size:20px; font-weight:bold; z-index:10; border:2px solid #ffd166; }  
+  #timer.warn { color:#ff6b6b; border-color:#ff6b6b; animation:pulse 0.5s infinite; }  
+  @keyframes pulse { 0%,100% { opacity:1; } 50% { opacity:0.5; } }  
+  #crosshair { position:fixed; top:50%; left:50%; width:8px; height:8px; background:#fff; border-radius:50%; transform:translate(-50%,-50%); z-index:5; pointer-events:none; }  
+  #joystick { position:fixed; bottom:30px; left:30px; width:120px; height:120px; background:rgba(255,255,255,0.15); border:2px solid rgba(255,255,255,0.4); border-radius:50%; z-index:20; touch-action:none; }  
+  #stick { position:absolute; top:50%; left:50%; width:50px; height:50px; background:rgba(255,255,255,0.6); border-radius:50%; transform:translate(-50%,-50%); }  
+  #cluePanel { position:fixed; bottom:0; left:0; right:0; background:rgba(20,20,20,0.98); border-top:3px solid #c40000; border-radius:16px 16px 0 0; padding:16px; color:#eee; display:none; z-index:50; }  
+  #clueText { color:#ffd166; font-size:18px; margin-bottom:12px; text-align:center; }  
+  #options { display:grid; grid-template-columns:1fr 1fr; gap:10px; }  
+  .optBtn { padding:16px; background:#333; color:#fff; border:2px solid #555; border-radius:10px; font-size:20px; font-weight:bold; cursor:pointer; }  
+  .optBtn:active { background:#c40000; border-color:#ffd166; }  
+  .optBtn.correct { background:#2ecc71; border-color:#1a8a4a; }  
+  .optBtn.wrong { background:#c40000; border-color:#ff0000; }  
+  #msg { margin-top:10px; text-align:center; color:#8ecae6; font-size:16px; }  
+  #closeBtn { margin-top:10px; width:100%; padding:10px; background:#444; color:#fff; border:none; border-radius:8px; font-size:14px; cursor:pointer; }  
+  #interactBtn { position:fixed; bottom:40px; right:30px; width:80px; height:80px; background:rgba(196,0,0,0.8); border:3px solid #fff; border-radius:50%; color:#fff; font-size:14px; font-weight:bold; z-index:20; display:flex; align-items:center; justify-content:center; }  
+  #interactBtn:active { background:#ff3b3b; }  
+  #hintBox { position:fixed; top:60px; left:50%; transform:translateX(-50%); background:rgba(255,209,102,0.95); color:#111; padding:10px 20px; border-radius:8px; font-size:16px; font-weight:bold; z-index:15; display:none; }  
+  #ghostArrow { position:fixed; width:60px; height:60px; z-index:8; display:none; pointer-events:none; }  
+  #ghostArrow svg { width:100%; height:100%; filter:drop-shadow(0 0 8px #ff0000); }  
+  #gameOver { position:fixed; top:0; left:0; right:0; bottom:0; background:rgba(0,0,0,0.9); z-index:100; display:none; flex-direction:column; align-items:center; justify-content:center; color:#ff0000; }  
+  #gameOver h1 { font-size:48px; margin:0 0 20px; text-shadow:0 0 30px #ff0000; }  
+  #gameOver p { font-size:20px; color:#fff; margin:10px 0; }  
+  #gameOver button { padding:16px 40px; font-size:20px; background:#c40000; color:#fff; border:none; border-radius:8px; margin-top:20px; cursor:pointer; }  
+  #gapOverlay { position:fixed; top:0; left:0; right:0; bottom:0; background:rgba(0,0,0,0.7); z-index:90; display:none; flex-direction:column; align-items:center; justify-content:center; color:#ffd166; }  
+  #gapOverlay h1 { font-size:60px; margin:0; text-shadow:0 0 20px #ffd166; }  
+  #gapOverlay p { font-size:20px; color:#fff; }  
+</style>  
+</head>  
+<body>  
+<div id="hud">Round: <span id="roundNum">1</span> / 100</div>  
+<div id="timer">⏱ 30s</div>  
+<div id="hintBox">💡 Hint</div>  
+<div id="crosshair"></div>  
+<div id="ghostArrow">  
+  <svg viewBox="0 0 100 100">  
+    <polygon points="50,5 95,95 50,75 5,95" fill="#ff0000" opacity="0.85"/>  
+  </svg>  
+</div>  
+<div id="joystick"><div id="stick"></div></div>  
+<div id="interactBtn">OPEN</div>  <div id="cluePanel">  
+  <div id="clueText"></div>  
+  <div id="options"></div>  
+  <div id="msg"></div>  
+  <button id="closeBtn" onclick="closePanel()">Band karo</button>  
+</div>  <div id="gapOverlay">  
+  <h1 id="gapCount">10</h1>  
+  <p>Bhoot 10 second mein aayega...</p>  
+</div>  <div id="gameOver">  
+  <h1>👻 GAME OVER</h1>  
+  <p id="gameOverMsg">Bhoot ne tumhe pakad liya!</p>  
+  <p>Round: <span id="finalRound">1</span></p>  
+  <button onclick="restartGame()">Dobara Khelo</button>  
+</div>  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>  <script>  
+const scene = new THREE.Scene();  
+scene.background = new THREE.Color(0x050505);  
+scene.fog = new THREE.Fog(0x050505, 6, 35);  
+const camera = new THREE.PerspectiveCamera(75, window.innerWidth/window.innerHeight, 0.1, 1000);  
+camera.position.set(0, 1.7, 14);  
+const renderer = new THREE.WebGLRenderer({ antialias:true });  
+renderer.setSize(window.innerWidth, window.innerHeight);  
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));  
+renderer.shadowMap.enabled = true;  
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;  
+document.body.appendChild(renderer.domElement);  
+  
+function makeCanvasTexture(drawFn, w=256, h=256) {  
+  const c = document.createElement('canvas');  
+  c.width = w; c.height = h;  
+  const ctx = c.getContext('2d');  
+  drawFn(ctx, w, h);  
+  const tex = new THREE.CanvasTexture(c);  
+  tex.needsUpdate = true;  
+  return tex;  
+}  
+function makeBoxNumberTexture(num) {  
+  return makeCanvasTexture((ctx, w, h) => {  
+    ctx.fillStyle = '#c40000'; ctx.fillRect(0, 0, w, h);  
+    ctx.strokeStyle = '#ffd166'; ctx.lineWidth = 10; ctx.strokeRect(5, 5, w-10, h-10);  
+    ctx.fillStyle = '#ffffff'; ctx.font = 'bold 120px Arial';  
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';  
+    ctx.fillText(num.toString(), w/2, h/2);  
+  }, 256, 256);  
+}  
+const floorTex = makeCanvasTexture((ctx, w, h) => {  
+  ctx.fillStyle = '#1a1a1a'; ctx.fillRect(0, 0, w, h);  
+  ctx.strokeStyle = '#2a2a2a'; ctx.lineWidth = 4;  
+  for (let i = 0; i <= w; i += 32) {  
+    ctx.beginPath(); ctx.moveTo(i, 0); ctx.lineTo(i, h); ctx.stroke();  
+    ctx.beginPath(); ctx.moveTo(0, i); ctx.lineTo(w, i); ctx.stroke();  
+  }  
+});  
+floorTex.wrapS = floorTex.wrapT = THREE.RepeatWrapping;  
+floorTex.repeat.set(10, 10);  
+const wallTex = makeCanvasTexture((ctx, w, h) => {  
+  ctx.fillStyle = '#141414'; ctx.fillRect(0, 0, w, h);  
+  ctx.strokeStyle = '#222'; ctx.lineWidth = 2;  
+  for (let y = 0; y <= h; y += 40) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke(); }  
+  for (let x = 0; x <= w; x += 80) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke(); }  
+});  
+wallTex.wrapS = wallTex.wrapT = THREE.RepeatWrapping;  
+wallTex.repeat.set(5, 3);  
+const ceilTex = makeCanvasTexture((ctx, w, h) => {  
+  ctx.fillStyle = '#0d0d0d'; ctx.fillRect(0, 0, w, h);  
+  for (let i = 0; i < 300; i++) {  
+    ctx.fillStyle = 'rgba(255,255,255,0.02)';  
+    ctx.fillRect(Math.random()*w, Math.random()*h, 3, 3);  
+  }  
+});  
+ceilTex.wrapS = ceilTex.wrapT = THREE.RepeatWrapping;  
+ceilTex.repeat.set(6, 6);  
+  
+scene.add(new THREE.AmbientLight(0x202020, 0.6));  
+const mainLight = new THREE.DirectionalLight(0xffffff, 0.5);  
+mainLight.position.set(10, 20, 10);  
+mainLight.castShadow = true;  
+mainLight.shadow.mapSize.width = 1024;  
+mainLight.shadow.mapSize.height = 1024;  
+mainLight.shadow.camera.left = -30; mainLight.shadow.camera.right = 30;  
+mainLight.shadow.camera.top = 30; mainLight.shadow.camera.bottom = -30;  
+scene.add(mainLight);  
+for (let i = 0; i < 4; i++) {  
+  const l = new THREE.PointLight(0xff0000, 0.4, 20);  
+  l.position.set(-15 + i*10, 4, -8);  
+  scene.add(l);  
+}  
+  
+const roomW = 40, roomD = 40, roomH = 12;  
+const floor = new THREE.Mesh(new THREE.PlaneGeometry(roomW, roomD), new THREE.MeshStandardMaterial({ map: floorTex, roughness:0.95 }));  
+floor.rotation.x = -Math.PI/2; floor.receiveShadow = true; scene.add(floor);  
+const wallMat = new THREE.MeshStandardMaterial({ map: wallTex, roughness:0.9 });  
+const wallGeo = new THREE.BoxGeometry(roomW, roomH, 0.5);  
+const backWall = new THREE.Mesh(wallGeo, wallMat); backWall.position.set(0, roomH/2, -roomD/2); backWall.receiveShadow = true; scene.add(backWall);  
+const frontWall = new THREE.Mesh(wallGeo, wallMat); frontWall.position.set(0, roomH/2, roomD/2); scene.add(frontWall);  
+const sideGeo = new THREE.BoxGeometry(0.5, roomH, roomD);  
+const leftWall = new THREE.Mesh(sideGeo, wallMat); leftWall.position.set(-roomW/2, roomH/2, 0); scene.add(leftWall);  
+const rightWall = new THREE.Mesh(sideGeo, wallMat); rightWall.position.set(roomW/2, roomH/2, 0); scene.add(rightWall);  
+const ceil = new THREE.Mesh(new THREE.PlaneGeometry(roomW, roomD), new THREE.MeshStandardMaterial({ map: ceilTex, roughness:0.95 }));  
+ceil.rotation.x = Math.PI/2; ceil.position.y = roomH; scene.add(ceil);  
+  
+const boardCanvas = document.createElement('canvas');  
+boardCanvas.width = 1024; boardCanvas.height = 512;  
+const boardCtx = boardCanvas.getContext('2d');  
+const boardTex = new THREE.CanvasTexture(boardCanvas);  
+boardTex.needsUpdate = true;  
+const boardMesh = new THREE.Mesh(new THREE.PlaneGeometry(12, 6), new THREE.MeshStandardMaterial({ map: boardTex, roughness:0.6, emissive:0x222222, emissiveIntensity:0.3 }));  
+boardMesh.position.set(0, 8.5, -19.4); scene.add(boardMesh);  
+const boardFrame = new THREE.Mesh(new THREE.BoxGeometry(12.6, 6.6, 0.3), new THREE.MeshStandardMaterial({ color:0x8b6f3a, roughness:0.5, metalness:0.4 }));  
+boardFrame.position.set(0, 8.5, -19.6); scene.add(boardFrame);  
+  
+const boxes = [];  
+const boxSize = 1.2, spacing = 2.5;  
+const boxGeo = new THREE.BoxGeometry(boxSize, boxSize, boxSize);  
+const lockedMat = new THREE.MeshStandardMaterial({ color:0x660000, roughness:0.35, metalness:0.7 });  
+const activeMat = new THREE.MeshStandardMaterial({ color:0xc40000, roughness:0.35, metalness:0.7, emissive:0x330000, emissiveIntensity:1 });  
+const doneMat = new THREE.MeshStandardMaterial({ color:0x2ecc71, roughness:0.4, metalness:0.4, emissive:0x003300, emissiveIntensity:0.5 });  
+for (let i = 0; i < 100; i++) {  
+  const row = Math.floor(i / 10), col = i % 10;  
+  const x = (col - 4.5) * spacing, z = (row - 4.5) * spacing - 5, y = boxSize/2 + 0.5;  
+  const mat = i === 0 ? activeMat : lockedMat;  
+  const box = new THREE.Mesh(boxGeo, mat);  
+  box.position.set(x, y, z); box.castShadow = true; box.receiveShadow = true;  
+  box.userData = { index: i, open: false };  
+  scene.add(box); boxes.push(box);  
+  const labelTex = makeBoxNumberTexture(i + 1);  
+  const labelMat = new THREE.MeshBasicMaterial({ map: labelTex });  
+  const label = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 0.9), labelMat);  
+  label.position.set(x, y, z + boxSize/2 + 0.02); scene.add(label);  
+  const plat = new THREE.Mesh(new THREE.BoxGeometry(boxSize + 0.4, 0.5, boxSize + 0.4), new THREE.MeshStandardMaterial({ color:0x333333, roughness:0.9 }));  
+  plat.position.set(x, 0.25, z); plat.receiveShadow = true; scene.add(plat);  
+}  
+  
+function createGhost() {  
+  const g = new THREE.Group();  
+  const ghostMat = new THREE.MeshStandardMaterial({ color:0xdddddd, transparent:true, opacity:0.65, emissive:0x440000, emissiveIntensity:0.3, roughness:0.2, metalness:0.1 });  
+  const darkMat = new THREE.MeshStandardMaterial({ color:0x0a0a0a, transparent:true, opacity:0.9, roughness:0.5 });  
+  const eyeMat = new THREE.MeshBasicMaterial({ color:0xff0000 });  
+  const glowMat = new THREE.MeshBasicMaterial({ color:0xff3333, transparent:true, opacity:0.5 });  
+  const body = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.9, 2.2, 16, 4), ghostMat); body.position.y = 1.4; body.castShadow = true; g.add(body);  
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.48, 24, 24), ghostMat); head.position.y = 2.9; head.castShadow = true; g.add(head);  
+  const face = new THREE.Mesh(new THREE.SphereGeometry(0.38, 16, 16), darkMat); face.position.set(0, 2.9, 0.15); face.scale.set(1, 1.2, 0.6); g.add(face);  
+  const leftEye = new THREE.Mesh(new THREE.SphereGeometry(0.1, 12, 12), eyeMat); leftEye.position.set(-0.16, 3.0, 0.45); g.add(leftEye);  
+  const rightEye = new THREE.Mesh(new THREE.SphereGeometry(0.1, 12, 12), eyeMat); rightEye.position.set(0.16, 3.0, 0.45); g.add(rightEye);  
+  const leftGlow = new THREE.Mesh(new THREE.SphereGeometry(0.18, 12, 12), glowMat); leftGlow.position.copy(leftEye.position); g.add(leftGlow);  
+  const rightGlow = new THREE.Mesh(new THREE.SphereGeometry(0.18, 12, 12), glowMat); rightGlow.position.copy(rightEye.position); g.add(rightGlow);  
+  const mouth = new THREE.Mesh(new THREE.BoxGeometry(0.25, 0.1, 0.05), darkMat); mouth.position.set(0, 2.68, 0.45); g.add(mouth);  
+  const armGeo = new THREE.CylinderGeometry(0.07, 0.05, 1.7, 8);  
+  const leftArm = new THREE.Mesh(armGeo, ghostMat); leftArm.position.set(-0.8, 1.9, 0); leftArm.rotation.z = 0.4; leftArm.castShadow = true; g.add(leftArm);  
+  const rightArm = new THREE.Mesh(armGeo, ghostMat); rightArm.position.set(0.8, 1.9, 0); rightArm.rotation.z = -0.4; rightArm.castShadow = true; g.add(rightArm);  
+  const clawGeo = new THREE.ConeGeometry(0.09, 0.28, 6);  
+  const leftClaw = new THREE.Mesh(clawGeo, darkMat); leftClaw.position.set(-1.1, 1.05, 0); leftClaw.rotation.z = 0.4; g.add(leftClaw);  
+  const rightClaw = new THREE.Mesh(clawGeo, darkMat); rightClaw.position.set(1.1, 1.05, 0); rightClaw.rotation.z = -0.4; g.add(rightClaw);  
+  const tail = new THREE.Mesh(new THREE.ConeGeometry(0.75, 1.2, 16), ghostMat); tail.position.y = 0.1; tail.rotation.x = Math.PI; g.add(tail);  
+  const ghostLight = new THREE.PointLight(0xff0000, 2.5, 18); ghostLight.position.y = 2; g.add(ghostLight);  
+  g.userData = { body, head, leftArm, rightArm, tail, leftClaw, rightClaw };  
+  return g;  
+}  
+const ghost = createGhost();  
+ghost.position.set(0, 0, 22);  
+scene.add(ghost);  
+  
+const mathRounds = [  
+  { clue:"5 + 3 = ?", ans:"8" }, { clue:"12 - 7 = ?", ans:"5" }, { clue:"6 × 4 = ?", ans:"24" }, { clue:"20 ÷ 5 = ?", ans:"4" },  
+  { clue:"9 + 6 = ?", ans:"15" }, { clue:"15 - 8 = ?", ans:"7" }, { clue:"7 × 3 = ?", ans:"21" }, { clue:"36 ÷ 6 = ?", ans:"6" },  
+  { clue:"10 + 20 = ?", ans:"30" }, { clue:"50 - 25 = ?", ans:"25" }, { clue:"8 × 5 = ?", ans:"40" }, { clue:"45 ÷ 9 = ?", ans:"5" },  
+  { clue:"14 + 6 = ?", ans:"20" }, { clue:"30 - 12 = ?", ans:"18" }, { clue:"9 × 4 = ?", ans:"36" }, { clue:"64 ÷ 8 = ?", ans:"8" },  
+  { clue:"11 + 9 = ?", ans:"20" }, { clue:"40 - 15 = ?", ans:"25" }, { clue:"6 × 7 = ?", ans:"42" }, { clue:"81 ÷ 9 = ?", ans:"9" },  
+  { clue:"(3 + 4) × 2 = ?", ans:"14" }, { clue:"5 × 3 + 2 = ?", ans:"17" }, { clue:"10 + 20 ÷ 5 = ?", ans:"14" }, { clue:"(12 - 4) × 3 = ?", ans:"24" },  
+  { clue:"8 × 2 - 5 = ?", ans:"11" }, { clue:"20 ÷ 4 + 6 = ?", ans:"11" }, { clue:"(6 + 2) × 5 = ?", ans:"40" }, { clue:"7 × 4 - 10 = ?", ans:"18" },  
+  { clue:"15 + 5 × 2 = ?", ans:"25" }, { clue:"(9 - 3) × 4 = ?", ans:"24" }, { clue:"6 × 6 ÷ 3 = ?", ans:"12" }, { clue:"18 ÷ 3 + 7 = ?", ans:"13" },  
+  { clue:"(5 + 5) × 3 = ?", ans:"30" }, { clue:"9 × 3 - 8 = ?", ans:"19" }, { clue:"24 ÷ 6 + 5 = ?", ans:"9" }, { clue:"(8 - 2) × 5 = ?", ans:"30" },  
+  { clue:"4 × 5 + 6 = ?", ans:"26" }, { clue:"30 ÷ 5 - 2 = ?", ans:"4" }, { clue:"(7 + 3) × 2 = ?", ans:"20" }, { clue:"12 × 2 - 9 = ?", ans:"15" },  
+  { clue:"2, 4, 6, 8, ?", ans:"10" }, { clue:"1, 3, 5, 7, ?", ans:"9" }, { clue:"5, 10, 15, 20, ?", ans:"25" }, { clue:"10, 20, 30, 40, ?", ans:"50" },  
+  { clue:"1, 2, 4, 8, ?", ans:"16" }, { clue:"3, 6, 9, 12, ?", ans:"15" }, { clue:"100, 90, 80, 70, ?", ans:"60" }, { clue:"1, 4, 9, 16, ?", ans:"25" },  
+  { clue:"2, 4, 8, 16, ?", ans:"32" }, { clue:"1, 1, 2, 3, 5, ?", ans:"8" }, { clue:"2, 5, 8, 11, ?", ans:"14" }, { clue:"4, 8, 12, 16, ?", ans:"20" },  
+  { clue:"50, 45, 40, 35, ?", ans:"30" }, { clue:"1, 8, 27, 64, ?", ans:"125" }, { clue:"2, 6, 12, 20, ?", ans:"30" }, { clue:"7, 14, 21, 28, ?", ans:"35" },  
+  { clue:"3, 9, 27, 81, ?", ans:"243" }, { clue:"10, 9, 7, 4, ?", ans:"0" }, { clue:"1, 2, 6, 24, ?", ans:"120" }, { clue:"2, 3, 5, 7, 11, ?", ans:"13" },  
+  { clue:"x + 5 = 12. x = ?", ans:"7" }, { clue:"2x = 14. x = ?", ans:"7" }, { clue:"3x + 2 = 11. x = ?", ans:"3" }, { clue:"x/2 = 6. x = ?", ans:"12" },  
+  { clue:"x² = 25. x = ?", ans:"5" }, { clue:"2x + 3x = 20. x = ?", ans:"4" }, { clue:"x - 7 = 3. x = ?", ans:"10" }, { clue:"4x = 32. x = ?", ans:"8" },  
+  { clue:"x + x + x = 27. x = ?", ans:"9" }, { clue:"5x - 10 = 15. x = ?", ans:"5" }, { clue:"Square side 5. Area?", ans:"25" }, { clue:"Rectangle 4×6. Perimeter?", ans:"20" },  
+  { clue:"Triangle base 8, height 5. Area?", ans:"20" }, { clue:"Cube side 3. Volume?", ans:"27" }, { clue:"Circle radius 7. Area? (π=22/7)", ans:"154" }, { clue:"Triangle angles 60, 60, ?", ans:"60" },  
+  { clue:"Pentagon total angles?", ans:"540" }, { clue:"Hexagon sides?", ans:"6" }, { clue:"Square diagonal (side 3)?", ans:"4.24" }, { clue:"Sphere radius 3. Volume? (π=3)", ans:"108" },  
+  { clue:"3 apples = 30. 1 apple = ?", ans:"10" }, { clue:"2 cats 2 hours mein 2 mice. 4 cats 4 hours mein?", ans:"4" }, { clue:"1 se 10 tak sum?", ans:"55" }, { clue:"5 machines 5 min mein 5 toys. 100 machines 100 toys?", ans:"5" },  
+  { clue:"Aadha number + 10 = 20. Number?", ans:"20" }, { clue:"3 consecutive numbers sum 12. Smallest?", ans:"3" }, { clue:"Ek number ka double 18. Number?", ans:"9" }, { clue:"100 mein se 25%?", ans:"25" },  
+  { clue:"7 ka square + 3 ka square?", ans:"58" }, { clue:"1+2+3+...+10 = ?", ans:"55" }, { clue:"2, 3, 5, 7, 11, ?", ans:"13" }, { clue:"4! = ?", ans:"24" },  
+  { clue:"10% of 250 = ?", ans:"25" }, { clue:"3/4 of 80 = ?", ans:"60" }, { clue:"LCM of 4 and 6?", ans:"12" }, { clue:"HCF of 12 and 18?", ans:"6" },  
+  { clue:"2^5 = ?", ans:"32" }, { clue:"√144 = ?", ans:"12" }, { clue:"7 × 8 - 6 × 5 = ?", ans:"26" }, { clue:"1+2+3+...+100 = ?", ans:"5050" }  
+];  
+  
+let currentRound = 1, selectedBox = null, gameActive = true;  
+let timeLeft = 30, timerInterval = null, hintShown = false;  
+let yaw = 0, pitch = 0;  
+let ghostPhase = 0, ghostPhaseTimer = 0;  
+let gapTimer = null;  
+  
+function startTimer() {  
+  timeLeft = 30; hintShown = false; updateTimerUI();  
+  if (timerInterval) clearInterval(timerInterval);  
+  timerInterval = setInterval(() => {  
+    if (!gameActive) return;  
+    timeLeft--; updateTimerUI();  
+    if (timeLeft <= 10 && !hintShown) { hintShown = true; showHint(); }  
+    if (timeLeft <= 0) { clearInterval(timerInterval); timeUp(); }  
+  }, 1000);  
+}  
+function updateTimerUI() {  
+  const t = document.getElementById('timer');  
+  t.textContent = '⏱ ' + timeLeft + 's';  
+  if (timeLeft <= 10) t.classList.add('warn'); else t.classList.remove('warn');  
+}  
+function showHint() {  
+  const h = document.getElementById('hintBox'); h.style.display = 'block';  
+  const r = mathRounds[currentRound - 1]; h.textContent = '💡 Hint: Answer = ' + r.ans;  
+  setTimeout(() => { h.style.display = 'none'; }, 3000);  
+}  
+function timeUp() { gameOver('⏰ Time Up! Bhoot ne pakad liya!'); }  
+function gameOver(msg) {  
+  gameActive = false; clearInterval(timerInterval); if (gapTimer) clearInterval(gapTimer);  
+  document.getElementById('ghostArrow').style.display = 'none';  
+  document.getElementById('gameOverMsg').textContent = msg;  
+  document.getElementById('finalRound').textContent = currentRound;  
+  document.getElementById('gameOver').style.display = 'flex';  
+}  
+function startGap() {  
+  gameActive = false;  
+  const overlay = 
