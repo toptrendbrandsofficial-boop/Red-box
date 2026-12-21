@@ -398,6 +398,15 @@ function playDoorCreak(){
     filter.type='lowpass';filter.frequency.setValueAtTime(480,now);filter.frequency.linearRampToValueAtTime(180,now+1.5);
     gain.gain.setValueAtTime(.0001,now);gain.gain.exponentialRampToValueAtTime(.10,now+.12);gain.gain.exponentialRampToValueAtTime(.0001,now+1.6);
     osc.connect(filter);filter.connect(gain);gain.connect(ctx.destination);osc.start(now);osc.stop(now+1.65);
+    // High metallic hinge squeal layered over the deep wooden creak.
+    const squeal=ctx.createOscillator(),sg=ctx.createGain(),sf=ctx.createBiquadFilter();
+    squeal.type='sawtooth';squeal.frequency.setValueAtTime(620,now+.08);
+    squeal.frequency.exponentialRampToValueAtTime(245,now+1.75);
+    sf.type='bandpass';sf.frequency.setValueAtTime(720,now);sf.Q.value=3.5;
+    sg.gain.setValueAtTime(.0001,now);sg.gain.exponentialRampToValueAtTime(.026,now+.22);
+    sg.gain.exponentialRampToValueAtTime(.0001,now+1.8);
+    squeal.connect(sf);sf.connect(sg);sg.connect(ctx.destination);squeal.start(now);squeal.stop(now+1.85);
+
     const thump=ctx.createOscillator(),tg=ctx.createGain();thump.type='triangle';thump.frequency.setValueAtTime(70,now+1.35);tg.gain.setValueAtTime(.0001,now+1.35);tg.gain.exponentialRampToValueAtTime(.16,now+1.39);tg.gain.exponentialRampToValueAtTime(.0001,now+1.62);thump.connect(tg);tg.connect(ctx.destination);thump.start(now+1.35);thump.stop(now+1.65);
   }catch(e){console.warn('Door sound unavailable',e);}
 }
@@ -525,9 +534,9 @@ function animate(){
   camera.rotation.order='YXZ';camera.rotation.set(pitch,yaw,0);
   ghostPhase+=.035;
   if(doorOpening){
-    doorAngle=Math.min(1.62,doorAngle+.035);
+    doorAngle=Math.min(1.75,doorAngle+.025);
     doorPivot.rotation.y=doorAngle;
-    if(doorAngle>=1.62){doorOpening=false;doorOpen=true;redDoorBack.material.opacity=.92;}
+    if(doorAngle>=1.75){doorOpening=false;doorOpen=true;redDoorBack.material.opacity=.92;}
   }
   if (ghostChasing) {
     const chaseTarget = new THREE.Vector3(camera.position.x, 0, camera.position.z);
