@@ -151,11 +151,63 @@ const roomW = 40, roomD = 40, roomH = 12;
 const floor = new THREE.Mesh(new THREE.PlaneGeometry(roomW, roomD), new THREE.MeshStandardMaterial({ map: floorTex, roughness:0.95 }));  
 floor.rotation.x = -Math.PI/2; floor.receiveShadow = true; scene.add(floor);  
 const wallMat = new THREE.MeshStandardMaterial({ map: wallTex, roughness:0.9 });  
+
+function makeWallPainting(kind){
+  return makeCanvasTexture((ctx,w,h)=>{
+    const palettes=[
+      ['#07152d','#1d4c67','#e7b86a'],['#101b18','#315b45','#d9c18a'],
+      ['#160d22','#612b42','#ff765e'],['#10202c','#446b82','#e9e2c9']
+    ];
+    const p=palettes[kind%palettes.length],g=ctx.createLinearGradient(0,0,w,h);
+    g.addColorStop(0,p[0]);g.addColorStop(.58,p[1]);g.addColorStop(1,'#080b12');
+    ctx.fillStyle=g;ctx.fillRect(0,0,w,h);
+    if(kind===0){
+      ctx.fillStyle='#f4d9a0';ctx.beginPath();ctx.arc(190,95,42,0,Math.PI*2);ctx.fill();
+      for(let i=0;i<5;i++){ctx.fillStyle=['#183c50','#102c42','#0b1e32'][i%3];ctx.beginPath();ctx.moveTo(i*65-20,300);ctx.lineTo(i*65+70,130+i%2*35);ctx.lineTo(i*65+150,300);ctx.fill();}
+      ctx.fillStyle='#071522';ctx.fillRect(0,300,w,120);
+      for(let i=0;i<70;i++){ctx.fillStyle='rgba(255,220,150,.7)';ctx.fillRect((i*47)%w,(i*29)%250,2,2);}
+    }else if(kind===1){
+      ctx.fillStyle='#d9c28c';ctx.beginPath();ctx.arc(270,100,35,0,7);ctx.fill();
+      for(let i=0;i<9;i++){let x=i*36+5;ctx.fillStyle=i%2?'#102b25':'#183b30';ctx.beginPath();ctx.moveTo(x,360);ctx.lineTo(x+30,90+(i%3)*25);ctx.lineTo(x+65,360);ctx.fill();}
+      ctx.fillStyle='#091510';ctx.fillRect(0,350,w,70);
+    }else if(kind===2){
+      ctx.fillStyle='#ff765e';ctx.beginPath();ctx.arc(265,115,54,0,7);ctx.fill();
+      ctx.fillStyle='#100d1a';ctx.beginPath();ctx.moveTo(35,350);ctx.lineTo(75,180);ctx.lineTo(125,220);ctx.lineTo(170,125);ctx.lineTo(225,220);ctx.lineTo(280,160);ctx.lineTo(350,350);ctx.fill();
+      ctx.fillStyle='#080912';ctx.fillRect(0,350,w,70);
+      for(let i=0;i<8;i++){ctx.fillStyle='#090812';ctx.fillRect(25+i*43,260-(i%3)*24,22,90);}
+    }else{
+      ctx.fillStyle='#e9e2c9';ctx.beginPath();ctx.arc(270,105,45,0,7);ctx.fill();
+      ctx.strokeStyle='rgba(220,235,240,.45)';ctx.lineWidth=5;
+      for(let i=0;i<8;i++){ctx.beginPath();ctx.moveTo(i*55,170);ctx.quadraticCurveTo(i*55+25,120,i*55+50,170);ctx.stroke();}
+      ctx.fillStyle='#183b50';ctx.beginPath();ctx.moveTo(0,330);ctx.lineTo(95,190);ctx.lineTo(175,330);ctx.lineTo(260,175);ctx.lineTo(360,330);ctx.fill();
+      ctx.fillStyle='#0b1822';ctx.fillRect(0,330,w,90);
+    }
+    for(let i=0;i<100;i++){ctx.fillStyle='rgba(255,255,255,.035)';ctx.fillRect((i*37)%w,(i*61)%h,3,3);}
+    ctx.strokeStyle='rgba(255,230,180,.28)';ctx.lineWidth=5;ctx.strokeRect(8,8,w-16,h-16);
+  },384,256);
+}
+function addWallPainting(x,y,z,kind,side){
+  const group=new THREE.Group();group.position.set(x,y,z);
+  if(side)group.rotation.y=side;
+  const frame=new THREE.Mesh(new THREE.BoxGeometry(4.35,3.05,.24),new THREE.MeshStandardMaterial({color:0x59432a,metalness:.65,roughness:.35}));
+  group.add(frame);
+  const canvas=new THREE.Mesh(new THREE.PlaneGeometry(4.05,2.75),new THREE.MeshStandardMaterial({map:makeWallPainting(kind),roughness:.82,emissive:0x111111,emissiveIntensity:.16}));
+  canvas.position.z=.14;group.add(canvas);
+  const gold=new THREE.Mesh(new THREE.BoxGeometry(4.12,2.82,.035),new THREE.MeshStandardMaterial({color:0xb58a4c,metalness:.8,roughness:.3}));
+  gold.position.z=.12;group.add(gold);canvas.position.z=.17;
+  scene.add(group);
+}
+
 const wallGeo = new THREE.BoxGeometry(roomW, roomH, 0.5);  
 const backWall = new THREE.Mesh(wallGeo, wallMat); backWall.position.set(0, roomH/2, -roomD/2); backWall.receiveShadow = true; scene.add(backWall);  
 const frontWall = new THREE.Mesh(wallGeo, wallMat); frontWall.position.set(0, roomH/2, roomD/2); scene.add(frontWall);  
 const sideGeo = new THREE.BoxGeometry(0.5, roomH, roomD);
 const leftWall = new THREE.Mesh(sideGeo, wallMat); leftWall.position.set(-roomW/2, roomH/2, 0); scene.add(leftWall);
+addWallPainting(-7,6.4,-19.72,0,0);
+addWallPainting(0,6.4,-19.72,1,0);
+addWallPainting(7,6.4,-19.72,2,0);
+addWallPainting(-19.72,6.4,-8,3,Math.PI/2);
+addWallPainting(-19.72,6.4,1,0,Math.PI/2);
 // Right wall has one real doorway; the room stays enclosed on all four sides.
 const doorWidth=4.4, doorHeight=8, doorCenterZ=0;
 const sideLength=(roomD-doorWidth)/2;
@@ -179,7 +231,10 @@ const doorInset=new THREE.Mesh(new THREE.BoxGeometry(.04,5.8,2.7),new THREE.Mesh
 doorInset.position.set(.17,4,doorWidth/2);doorPivot.add(doorInset);
 const knob=new THREE.Mesh(new THREE.SphereGeometry(.13,12,12),new THREE.MeshStandardMaterial({color:0xb88a42,metalness:.8,roughness:.25}));
 knob.position.set(.23,3.8,doorWidth*.78);doorPivot.add(knob);
-const doorwayGlow=new THREE.PointLight(0x8aa9ff,0,13);doorwayGlow.position.set(19.2,3.5,doorCenterZ);scene.add(doorwayGlow);
+
+const redDoorBack=new THREE.Mesh(new THREE.PlaneGeometry(4.05,7.55),new THREE.MeshBasicMaterial({color:0x8f0010,transparent:true,opacity:.58,side:THREE.DoubleSide}));
+redDoorBack.rotation.y=-Math.PI/2;redDoorBack.position.set(20.28,3.8,doorCenterZ);scene.add(redDoorBack);
+const doorwayGlow=new THREE.PointLight(0xff0018,0,17);doorwayGlow.position.set(18.9,3.6,doorCenterZ);scene.add(doorwayGlow);
 let doorOpen=false,doorOpening=false,doorAngle=0,ghostEntering=false,doorSoundContext=null;  
 const ceil = new THREE.Mesh(new THREE.PlaneGeometry(roomW, roomD), new THREE.MeshStandardMaterial({ map: ceilTex, roughness:0.95 }));  
 ceil.rotation.x = Math.PI/2; ceil.position.y = roomH; scene.add(ceil);  
@@ -352,9 +407,9 @@ function timeUp() {
   activeGhost = currentRound >= 2 ? ghost2 : ghost;
   ghost.visible = activeGhost === ghost;ghost2.visible = activeGhost === ghost2;
   // The ghost waits outside the closed side door until it swings open.
-  activeGhost.position.set(25,0,doorCenterZ);
+  activeGhost.position.set(21.15,0,doorCenterZ);
   activeGhost.lookAt(18,1.5,doorCenterZ);
-  doorwayGlow.intensity=2.2;
+  doorwayGlow.intensity=4.8;
   playDoorCreak();
   document.getElementById('ghostArrow').style.display = 'block';
 }  
@@ -431,7 +486,7 @@ function restartGame(){
   document.getElementById('hintBox').style.display='none';
   camera.position.set(0,1.7,14);yaw=0;pitch=0;camera.rotation.set(0,0,0);
   ghost.position.set(0,0,22);ghost.visible=true;ghost2.visible=false;activeGhost=ghost;
-  doorOpen=false;doorOpening=false;doorAngle=0;ghostEntering=false;doorPivot.rotation.y=0;doorwayGlow.intensity=0;
+  doorOpen=false;doorOpening=false;doorAngle=0;ghostEntering=false;doorPivot.rotation.y=0;doorwayGlow.intensity=0;redDoorBack.material.opacity=.58;
   setActiveBox();startTimer();
 }
 const raycaster=new THREE.Raycaster(),keys=Object.create(null);
@@ -467,12 +522,12 @@ function animate(){
   if(doorOpening){
     doorAngle=Math.min(1.48,doorAngle+.035);
     doorPivot.rotation.y=doorAngle;
-    if(doorAngle>=1.48){doorOpening=false;doorOpen=true;}
+    if(doorAngle>=1.48){doorOpening=false;doorOpen=true;redDoorBack.material.opacity=.9;}
   }
   if (ghostChasing) {
     const chaseTarget = new THREE.Vector3(camera.position.x, 0, camera.position.z);
     if(ghostEntering && doorOpen){
-      const entryTarget=new THREE.Vector3(17.2,0,doorCenterZ);
+      const entryTarget=new THREE.Vector3(16.8,0,doorCenterZ);
       const toEntry=entryTarget.clone().sub(activeGhost.position),entryDist=toEntry.length();
       if(entryDist>.35){toEntry.normalize();activeGhost.position.addScaledVector(toEntry,.105);activeGhost.lookAt(entryTarget.x,1.5,entryTarget.z);}
       else ghostEntering=false;
