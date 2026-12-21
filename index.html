@@ -408,6 +408,8 @@ function timeUp() {
   ghost.visible = activeGhost === ghost;ghost2.visible = activeGhost === ghost2;
   // The ghost waits outside the closed side door until it swings open.
   activeGhost.position.set(21.15,0,doorCenterZ);
+  // Turn the camera toward the side doorway so the entrance is clearly visible.
+  yaw=Math.atan2(camera.position.x-21.15,camera.position.z-doorCenterZ);pitch=0;
   activeGhost.lookAt(18,1.5,doorCenterZ);
   doorwayGlow.intensity=4.8;
   playDoorCreak();
