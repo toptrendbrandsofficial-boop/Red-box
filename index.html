@@ -59,7 +59,7 @@
   <h1>👻 GAME OVER</h1>  
   <p id="gameOverMsg">Bhoot ne tumhe pakad liya!</p>  
   <p>Round: <span id="finalRound">1</span></p>
-  <small style="color:#aaa;margin-top:10px">Shadow Demon by vinish.dev · CC BY 4.0</small>  
+  <small style="color:#aaa;margin-top:10px">Crimson Demon by vinish.dev · CC BY 4.0</small>  
   <button onclick="restartGame()">Dobara Khelo</button>  
 </div>  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>  <script>  
@@ -356,7 +356,7 @@ function setGhostMotion(mode){
 }
 if(THREE.GLTFLoader){
   const loader=new THREE.GLTFLoader();
-  loader.load('https://vinish-models.pages.dev/ghosts-and-demons/shadow-demon.glb?v=20261221,gltf=>{
+  loader.load('https://models.vinish.dev/ghosts-and-demons/crimson-demon.glb',gltf=>{
     ghost2.remove(ghost2Fallback);
     const model=gltf.scene;
     model.rotation.set(0,0,0);
@@ -376,7 +376,7 @@ if(THREE.GLTFLoader){
       if(!ghost2IdleAction&&gltf.animations.length)ghost2IdleAction=ghost2Mixer.clipAction(gltf.animations[0]);
       setGhostMotion('idle');
     }
-  },undefined,err=>console.warn('Shadow Demon GLB failed to load; using fallback.',err));
+  },undefined,err=>console.warn('Crimson Demon GLB failed to load; using fallback.',err));
 }
 let activeGhost=ghost2;  
   
