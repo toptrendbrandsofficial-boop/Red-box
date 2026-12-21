@@ -240,8 +240,7 @@ let currentRound = 1, selectedBox = null, gameActive = true;
 let timeLeft = 30, timerInterval = null, hintShown = false;  
 let yaw = 0, pitch = 0;  
 let ghostPhase = 0, ghostPhaseTimer = 0;  
-let gapTimer = null;  
-  
+let gapTimer = null, ghostChasing = false;
 function startTimer() {  
   timeLeft = 30; hintShown = false; updateTimerUI();  
   if (timerInterval) clearInterval(timerInterval);  
@@ -262,9 +261,22 @@ function showHint() {
   const r = mathRounds[currentRound - 1]; h.textContent = '💡 Hint: Answer = ' + r.ans;  
   setTimeout(() => { h.style.display = 'none'; }, 3000);  
 }  
-function timeUp() { gameOver('⏰ Time Up! Bhoot ne pakad liya!'); }  
+function timeUp() {
+  if (ghostChasing) return;
+  gameActive = false;
+  ghostChasing = true;
+  clearInterval(timerInterval);
+  document.getElementById('hintBox').style.display = 'none';
+  document.getElementById('gapOverlay').style.display = 'none';
+  // Ghost appears in front of the player and begins chasing.
+  const forward = new THREE.Vector3(-Math.sin(yaw), 0, -Math.cos(yaw));
+  ghost.position.copy(camera.position).addScaledVector(forward, 14);
+  ghost.position.y = 0;
+  ghost.lookAt(camera.position.x, 1.5, camera.position.z);
+  document.getElementById('ghostArrow').style.display = 'block';
+}  
 function gameOver(msg) {  
-  gameActive = false; clearInterval(timerInterval); if (gapTimer) clearInterval(gapTimer);  
+  gameActive = false; ghostChasing = false; clearInterval(timerInterval); if (gapTimer) clearInterval(gapTimer);  
   document.getElementById('ghostArrow').style.display = 'none';  
   document.getElementById('gameOverMsg').textContent = msg;  
   document.getElementById('finalRound').textContent = currentRound;  
@@ -272,6 +284,7 @@ function gameOver(msg) {
 }  
 
 function startGap() {
+  ghostChasing = false;
   gameActive=false;
   const overlay=document.getElementById('gapOverlay');
   overlay.style.display='flex';
@@ -334,7 +347,7 @@ function closePanel(){
   if(!gameActive){gameActive=true;startTimer();}
 }
 function restartGame(){
-  currentRound=1;selectedBox=null;gameActive=true;
+  currentRound=1;selectedBox=null;gameActive=true;ghostChasing=false;
   clearInterval(timerInterval);if(gapTimer)clearInterval(gapTimer);
   document.getElementById('gameOver').style.display='none';
   document.getElementById('gapOverlay').style.display='none';
@@ -370,9 +383,23 @@ function animate(){
   let f=-joyY,side=joyX;
   if(keys.w||keys.arrowup)f++;if(keys.s||keys.arrowdown)f--;if(keys.d||keys.arrowright)side++;if(keys.a||keys.arrowleft)side--;
   const move=forward.multiplyScalar(f).add(right.multiplyScalar(side));if(move.lengthSq()>1)move.normalize();
-  if(gameActive&&selectedBox===null){camera.position.addScaledVector(move,.12);camera.position.x=Math.max(-18,Math.min(18,camera.position.x));camera.position.z=Math.max(-18,Math.min(18,camera.position.z));}
+  if((gameActive||ghostChasing)&&selectedBox===null){camera.position.addScaledVector(move,.12);camera.position.x=Math.max(-18,Math.min(18,camera.position.x));camera.position.z=Math.max(-18,Math.min(18,camera.position.z));}
   camera.rotation.order='YXZ';camera.rotation.set(pitch,yaw,0);
-  ghostPhase+=.035;ghost.position.y=Math.sin(ghostPhase)*.18;
+  ghostPhase+=.035;
+  if (ghostChasing) {
+    const chaseTarget = new THREE.Vector3(camera.position.x, 0, camera.position.z);
+    const chaseDir = chaseTarget.clone().sub(ghost.position);
+    const distance = chaseDir.length();
+    if (distance > 0.001) {
+      chaseDir.normalize();
+      ghost.position.addScaledVector(chaseDir, 0.045);
+      ghost.lookAt(camera.position.x, 1.5, camera.position.z);
+    }
+    ghost.position.y = Math.sin(ghostPhase * 2) * 0.12;
+    if (distance < 1.8) gameOver('👻 Bhoot ne tumhe pakad liya!');
+  } else {
+    ghost.position.y=Math.sin(ghostPhase)*.18;
+  }
   ghost.userData.leftArm.rotation.z=.4+Math.sin(ghostPhase*1.4)*.12;
   ghost.userData.rightArm.rotation.z=-.4-Math.sin(ghostPhase*1.4)*.12;
   ghost.userData.head.rotation.y=Math.sin(ghostPhase*.7)*.15;
