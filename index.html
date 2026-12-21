@@ -148,9 +148,33 @@ const wallMat = new THREE.MeshStandardMaterial({ map: wallTex, roughness:0.9 });
 const wallGeo = new THREE.BoxGeometry(roomW, roomH, 0.5);  
 const backWall = new THREE.Mesh(wallGeo, wallMat); backWall.position.set(0, roomH/2, -roomD/2); backWall.receiveShadow = true; scene.add(backWall);  
 const frontWall = new THREE.Mesh(wallGeo, wallMat); frontWall.position.set(0, roomH/2, roomD/2); scene.add(frontWall);  
-const sideGeo = new THREE.BoxGeometry(0.5, roomH, roomD);  
-const leftWall = new THREE.Mesh(sideGeo, wallMat); leftWall.position.set(-roomW/2, roomH/2, 0); scene.add(leftWall);  
-const rightWall = new THREE.Mesh(sideGeo, wallMat); rightWall.position.set(roomW/2, roomH/2, 0); scene.add(rightWall);  
+const sideGeo = new THREE.BoxGeometry(0.5, roomH, roomD);
+const leftWall = new THREE.Mesh(sideGeo, wallMat); leftWall.position.set(-roomW/2, roomH/2, 0); scene.add(leftWall);
+// Right wall has one real doorway; the room stays enclosed on all four sides.
+const doorWidth=4.4, doorHeight=8, doorCenterZ=0;
+const sideLength=(roomD-doorWidth)/2;
+const rightFront=new THREE.Mesh(new THREE.BoxGeometry(.5,roomH,sideLength),wallMat);
+rightFront.position.set(roomW/2,roomH/2,(doorCenterZ+doorWidth/2+roomD/2)/2);scene.add(rightFront);
+const rightBack=new THREE.Mesh(new THREE.BoxGeometry(.5,roomH,sideLength),wallMat);
+rightBack.position.set(roomW/2,roomH/2,(doorCenterZ-doorWidth/2-roomD/2)/2);scene.add(rightBack);
+const rightTop=new THREE.Mesh(new THREE.BoxGeometry(.5,roomH-doorHeight,doorWidth),wallMat);
+rightTop.position.set(roomW/2,doorHeight+(roomH-doorHeight)/2,doorCenterZ);scene.add(rightTop);
+const doorFrameMat=new THREE.MeshStandardMaterial({color:0x24170f,roughness:.75});
+for(const z of [doorCenterZ-doorWidth/2,doorCenterZ+doorWidth/2]){
+  const post=new THREE.Mesh(new THREE.BoxGeometry(.85,doorHeight,.32),doorFrameMat);
+  post.position.set(roomW/2,doorHeight/2,z);scene.add(post);
+}
+const lintel=new THREE.Mesh(new THREE.BoxGeometry(.85,.38,doorWidth+.3),doorFrameMat);
+lintel.position.set(roomW/2,doorHeight-.12,doorCenterZ);scene.add(lintel);
+const doorPivot=new THREE.Group();doorPivot.position.set(roomW/2,0,doorCenterZ-doorWidth/2);scene.add(doorPivot);
+const doorSlab=new THREE.Mesh(new THREE.BoxGeometry(.28,doorHeight,doorWidth),new THREE.MeshStandardMaterial({color:0x24130d,roughness:.82}));
+doorSlab.position.set(0,doorHeight/2,doorWidth/2);doorPivot.add(doorSlab);
+const doorInset=new THREE.Mesh(new THREE.BoxGeometry(.04,5.8,2.7),new THREE.MeshStandardMaterial({color:0x120b08,roughness:.7}));
+doorInset.position.set(.17,4,doorWidth/2);doorPivot.add(doorInset);
+const knob=new THREE.Mesh(new THREE.SphereGeometry(.13,12,12),new THREE.MeshStandardMaterial({color:0xb88a42,metalness:.8,roughness:.25}));
+knob.position.set(.23,3.8,doorWidth*.78);doorPivot.add(knob);
+const doorwayGlow=new THREE.PointLight(0x8aa9ff,0,13);doorwayGlow.position.set(19.2,3.5,doorCenterZ);scene.add(doorwayGlow);
+let doorOpen=false,doorOpening=false,doorAngle=0,ghostEntering=false,doorSoundContext=null;  
 const ceil = new THREE.Mesh(new THREE.PlaneGeometry(roomW, roomD), new THREE.MeshStandardMaterial({ map: ceilTex, roughness:0.95 }));  
 ceil.rotation.x = Math.PI/2; ceil.position.y = roomH; scene.add(ceil);  
   
@@ -299,21 +323,33 @@ function showHint() {
   const r = mathRounds[currentRound - 1]; h.textContent = '💡 Hint: Answer = ' + r.ans;  
   setTimeout(() => { h.style.display = 'none'; }, 3000);  
 }  
+function playDoorCreak(){
+  try{
+    const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return;
+    if(!doorSoundContext)doorSoundContext=new AC();
+    const ctx=doorSoundContext;if(ctx.state==='suspended')ctx.resume();
+    const now=ctx.currentTime;
+    const osc=ctx.createOscillator(),gain=ctx.createGain(),filter=ctx.createBiquadFilter();
+    osc.type='sawtooth';osc.frequency.setValueAtTime(95,now);osc.frequency.exponentialRampToValueAtTime(42,now+1.45);
+    filter.type='lowpass';filter.frequency.setValueAtTime(480,now);filter.frequency.linearRampToValueAtTime(180,now+1.5);
+    gain.gain.setValueAtTime(.0001,now);gain.gain.exponentialRampToValueAtTime(.10,now+.12);gain.gain.exponentialRampToValueAtTime(.0001,now+1.6);
+    osc.connect(filter);filter.connect(gain);gain.connect(ctx.destination);osc.start(now);osc.stop(now+1.65);
+    const thump=ctx.createOscillator(),tg=ctx.createGain();thump.type='triangle';thump.frequency.setValueAtTime(70,now+1.35);tg.gain.setValueAtTime(.0001,now+1.35);tg.gain.exponentialRampToValueAtTime(.16,now+1.39);tg.gain.exponentialRampToValueAtTime(.0001,now+1.62);thump.connect(tg);tg.connect(ctx.destination);thump.start(now+1.35);thump.stop(now+1.65);
+  }catch(e){console.warn('Door sound unavailable',e);}
+}
 function timeUp() {
   if (ghostChasing) return;
-  gameActive = false;
-  ghostChasing = true;
+  gameActive = false;ghostChasing = true;ghostEntering=true;doorOpening=true;doorOpen=false;doorAngle=0;doorPivot.rotation.y=0;
   clearInterval(timerInterval);
   document.getElementById('hintBox').style.display = 'none';
   document.getElementById('gapOverlay').style.display = 'none';
-  // Keep the original ghost in round 1; introduce the new ghost from round 2.
   activeGhost = currentRound >= 2 ? ghost2 : ghost;
-  ghost.visible = activeGhost === ghost;
-  ghost2.visible = activeGhost === ghost2;
-  const forward = new THREE.Vector3(-Math.sin(yaw), 0, -Math.cos(yaw));
-  activeGhost.position.copy(camera.position).addScaledVector(forward, 14);
-  activeGhost.position.y = 0;
-  activeGhost.lookAt(camera.position.x, 1.5, camera.position.z);
+  ghost.visible = activeGhost === ghost;ghost2.visible = activeGhost === ghost2;
+  // The ghost waits outside the closed side door until it swings open.
+  activeGhost.position.set(25,0,doorCenterZ);
+  activeGhost.lookAt(18,1.5,doorCenterZ);
+  doorwayGlow.intensity=2.2;
+  playDoorCreak();
   document.getElementById('ghostArrow').style.display = 'block';
 }  
 function gameOver(msg) {  
@@ -388,7 +424,9 @@ function restartGame(){
   document.getElementById('cluePanel').style.display='none';
   document.getElementById('hintBox').style.display='none';
   camera.position.set(0,1.7,14);yaw=0;pitch=0;camera.rotation.set(0,0,0);
-  ghost.position.set(0,0,22);ghost.visible=true;ghost2.visible=false;activeGhost=ghost;setActiveBox();startTimer();
+  ghost.position.set(0,0,22);ghost.visible=true;ghost2.visible=false;activeGhost=ghost;
+  doorOpen=false;doorOpening=false;doorAngle=0;ghostEntering=false;doorPivot.rotation.y=0;doorwayGlow.intensity=0;
+  setActiveBox();startTimer();
 }
 const raycaster=new THREE.Raycaster(),keys=Object.create(null);
 let joyX=0,joyY=0,joyPointer=null;
@@ -420,17 +458,30 @@ function animate(){
   if((gameActive||ghostChasing)&&selectedBox===null){camera.position.addScaledVector(move,.12);camera.position.x=Math.max(-18,Math.min(18,camera.position.x));camera.position.z=Math.max(-18,Math.min(18,camera.position.z));}
   camera.rotation.order='YXZ';camera.rotation.set(pitch,yaw,0);
   ghostPhase+=.035;
+  if(doorOpening){
+    doorAngle=Math.min(1.48,doorAngle+.035);
+    doorPivot.rotation.y=doorAngle;
+    if(doorAngle>=1.48){doorOpening=false;doorOpen=true;}
+  }
   if (ghostChasing) {
     const chaseTarget = new THREE.Vector3(camera.position.x, 0, camera.position.z);
-    const chaseDir = chaseTarget.clone().sub(activeGhost.position);
-    const distance = chaseDir.length();
-    if (distance > 0.001) {
-      chaseDir.normalize();
-      activeGhost.position.addScaledVector(chaseDir, activeGhost===ghost2 ? 0.052 : 0.045);
-      activeGhost.lookAt(camera.position.x, 1.5, camera.position.z);
+    if(ghostEntering && doorOpen){
+      const entryTarget=new THREE.Vector3(17.2,0,doorCenterZ);
+      const toEntry=entryTarget.clone().sub(activeGhost.position),entryDist=toEntry.length();
+      if(entryDist>.35){toEntry.normalize();activeGhost.position.addScaledVector(toEntry,.105);activeGhost.lookAt(entryTarget.x,1.5,entryTarget.z);}
+      else ghostEntering=false;
+    }else if(!ghostEntering){
+      const chaseDir = chaseTarget.clone().sub(activeGhost.position);
+      const distance = chaseDir.length();
+      if (distance > 0.001) {
+        chaseDir.normalize();
+        // Nearly match the player's movement speed (player: 0.12/frame).
+        activeGhost.position.addScaledVector(chaseDir, activeGhost===ghost2 ? .112 : .108);
+        activeGhost.lookAt(camera.position.x, 1.5, camera.position.z);
+      }
+      activeGhost.position.y = Math.sin(ghostPhase * 2) * 0.12;
+      if (distance < 1.8) gameOver('👻 Bhoot ne tumhe pakad liya!');
     }
-    activeGhost.position.y = Math.sin(ghostPhase * 2) * 0.12;
-    if (distance < 1.8) gameOver('👻 Bhoot ne tumhe pakad liya!');
   } else {
     ghost.position.y=Math.sin(ghostPhase)*.18;
   }
